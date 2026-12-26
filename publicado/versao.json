@@ -1,0 +1,12 @@
+{
+ "numero": 3,
+ "data": "26/12/2026",
+ "novidades": [
+  "Barra do relógio flutuando. Dá para trocar para transparente ou cheia",
+  "Ícones dos próprios aplicativos e uma lixeira melhor",
+  "A dock some sozinha quando a janela precisa da tela inteira",
+  "Botão Atualizações: melhorias novas chegam por ele, com um toque"
+ ],
+ "arquivo": "kit-3.zip",
+ "sha256": "03986340fc21580ca14a8eb2a6264e01646aa277a85e21cc834d9b710511ae2f"
+}
