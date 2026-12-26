@@ -3,7 +3,7 @@
 
 É a página "Barra e dock" da central rápida e também o único lugar onde os
 painéis do Xfce são configurados. Pela linha de comando:
-  posicao.py --aplicar MODO [--tamanho pequeno|medio|grande] [--esconder sim|nao] [--barra flutuando|transparente|cheia]
+  posicao.py --aplicar MODO [--tamanho 1 a 7] [--esconder sim|nao] [--barra flutuando|transparente|cheia]
   posicao.py --montar    (montar-visual.sh) refaz tudo de fábrica, na posição que ela tiver escolhido
   posicao.py --atualizar (montar-visual.sh --atualizar) só acrescenta o que falta, sem mexer no que ela mudou
 Modos: embaixo, esquerda, direita, barra-embaixo, windows.
@@ -45,8 +45,10 @@ MODOS = {
     "barra-embaixo": ("Em cima", "baixo", "cima"),
     "windows": ("Igual ao Windows", "baixo", None),
 }
-# tamanho: nome, ícone da dock, ícone dos programas no modo windows, altura da barra no modo windows
-TAMANHOS = {"pequeno": ("Pequeno", 38, 26, 42), "medio": ("Médio", 50, 32, 48), "grande": ("Grande", 62, 40, 56)}
+# do menor ao maior: ícone da dock, ícone dos programas no modo windows, altura da barra no modo windows
+TAMANHOS = {1: (38, 26, 42), 2: (42, 28, 44), 3: (46, 30, 46), 4: (50, 32, 48), 5: (54, 35, 51), 6: (58, 37, 53), 7: (62, 40, 56)}
+NOMES_TAMANHO = {1: "Pequeno", 4: "Médio", 7: "Grande"}
+TAMANHO_ANTIGO = {"pequeno": 1, "medio": 4, "grande": 7}  # até a versão 3 eram só três
 ALTURA_BARRA = 40
 
 # número de encaixe do painel na tela: SnapPosition, em panel-window.c do xfce4-panel 4.20
@@ -59,6 +61,9 @@ MARGEM = {"cima": "top", "baixo": "bottom", "esquerda": "left", "direita": "righ
 # eles ficam longe para não se misturar com o que ela colocar.
 DO_KIT = {1, 2, 3, 5, 6, 7, 8, 9, 20, 21, 22, 23, 24}
 
+# o menu pergunta pela central, que oferece "Atualizar e desligar". Se ela não abrir, ou se for uma versão antiga
+# que não tem essa pergunta, vai pelo caminho comum
+SAIR = "sh -c 'grep -qs \"def perguntar\" " + PASTA + "/central-rapida.py && gapplication action br.kit.CentralRapida %s || xfce4-session-logout %s'"
 FIXOS_MENU = ("firefox thunar kit-word-online kit-powerpoint-online kit-youtube-site libreoffice-writer libreoffice-impress "
               "libreoffice-calc org.gnome.Calculator mintinstall xfce4-screenshooter xfce-settings-manager").split()
 FIXOS_DOCK = "firefox thunar kit-powerpoint-online kit-word-online kit-youtube-site mintinstall kit-lixeira".split()
@@ -149,7 +154,7 @@ def painel(numero, encaixe, itens, altura, cor, comprimento=0.0, icone=18, em_pe
 def paineis(modo, tamanho, esconder, cor, extras, altura_tela):
     """Quais painéis existem neste modo e onde fica cada um. Devolve também o tamanho do ícone dos programas."""
     _, lado, lado_dock = MODOS[modo]
-    _, icone, icone_barra, altura = TAMANHOS[tamanho]
+    icone, icone_barra, altura = TAMANHOS[tamanho]
     esquerda, meio, direita = BARRA[lado]
     if not lado_dock:
         return [1], icone_barra, painel(1, esquerda, [1, 20, 2, *extras, 5, 6, 8, 3, 7, 9], altura, cor, 100.0, 20,
@@ -183,7 +188,8 @@ def itens():
             "position-search-alternate": False, "position-categories-alternate": False,
             "position-categories-horizontal": True, "category-show-name": False, "category-icon-size": 1,
             "recent-items-max": 12, "command-lockscreen": "xflock4", "command-suspend": "xfce4-session-logout --suspend",
-            "command-restart": "xfce4-session-logout --reboot", "command-shutdown": "xfce4-session-logout --halt",
+            "command-restart": SAIR % ("reiniciar", "--reboot"), "command-shutdown": SAIR % ("desligar", "--halt"),
+            "confirm-session-command": False,  # quem pergunta é a central
             "favorites": programas(FIXOS_MENU, ".desktop")}),
         2: ("separator", {"expand": True, "style": U(0)}),
         3: ("clock", {"mode": U(2), "tooltip-format": "", "digital-date-format": "%d/%m/%Y", "digital-date-font": "Sans 9"}),
@@ -250,7 +256,8 @@ def some_sozinha(dados, modo):
 
 def escolha(dados):
     modo = dados.get("posicao") if dados.get("posicao") in MODOS else "embaixo"
-    return (modo, dados.get("tamanho") if dados.get("tamanho") in TAMANHOS else "medio", some_sozinha(dados, modo),
+    tamanho = TAMANHO_ANTIGO.get(dados.get("tamanho"), dados.get("tamanho"))
+    return (modo, tamanho if tamanho in TAMANHOS else 4, some_sozinha(dados, modo),
             dados.get("estilo_barra") if dados.get("estilo_barra") in ESTILOS else "flutuando")
 
 
@@ -410,8 +417,8 @@ def pagina(central):
     fora = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
     nomes = ("posicao", "tamanho", "esconder", "barra")
     quer = dict(zip(nomes, escolha(nucleo.ler_ajustes())))
-    estado = {"mudando": False, "de_novo": False, "calado": False, "esconder": False}
-    botoes = {nome: {} for nome in nomes}
+    estado = {"mudando": False, "de_novo": False, "calado": False, "esconder": False, "espera": 0}
+    botoes = {nome: {} for nome in nomes if nome != "tamanho"}
 
     def texto(conteudo, classe, **opcoes):
         rotulo = Gtk.Label(label=conteudo, xalign=0, **opcoes)
@@ -436,12 +443,29 @@ def pagina(central):
             estado["esconder"] = estado["esconder"] or grupo == "esconder"  # só vira escolha dela se ela tocou nisso
             aplicar()
 
+    def mudou_tamanho(escala):
+        """Cada pontinho é um tamanho. Só aplica quando ela para de arrastar, porque a barra pisca a cada troca."""
+        if estado["calado"]:
+            return
+        if estado["espera"]:
+            GLib.source_remove(estado["espera"])
+
+        def agora():
+            estado["espera"] = 0
+            if quer["tamanho"] != int(escala.get_value()):
+                quer["tamanho"] = int(escala.get_value())
+                aplicar()
+            return False
+
+        central.segurar = True
+        estado["espera"] = GLib.timeout_add(700, lambda: (agora(), estado["mudando"] or soltar()) and False)
+
     def aplicar():
         if estado["mudando"]:  # clicou de novo antes de terminar: faz a última escolha em seguida
             estado["de_novo"] = True
             return
         estado["mudando"] = central.segurar = True
-        nucleo.rodar([sys.executable, os.path.abspath(__file__), "--aplicar", quer["posicao"], "--tamanho", quer["tamanho"],
+        nucleo.rodar([sys.executable, os.path.abspath(__file__), "--aplicar", quer["posicao"], "--tamanho", str(quer["tamanho"]),
                       "--barra", quer["barra"]]
                      + (["--esconder", "sim" if quer["esconder"] else "nao"] if estado["esconder"] else []), acabou)
 
@@ -473,6 +497,7 @@ def pagina(central):
         fina.set_visible(quer["posicao"] != "windows")
         for grupo, irmaos in botoes.items():
             irmaos[quer[grupo]].set_active(True)
+        escala.set_value(quer["tamanho"])
         estado["calado"] = False
 
     fora.pack_start(texto(NOME, "titulo"), False, False, 0)
@@ -501,10 +526,16 @@ def pagina(central):
 
     medida = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     medida.pack_start(texto("Tamanho dos ícones", "nome"), False, False, 0)
-    fila = Gtk.Box(spacing=8, homogeneous=True)
-    for nome, (rotulo, *_) in TAMANHOS.items():
-        fila.pack_start(opcao("tamanho", nome, "energia", Gtk.Label(label=rotulo)), True, True, 0)
-    medida.pack_start(fila, False, False, 0)
+    escala = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1, len(TAMANHOS), 1)
+    escala.set_draw_value(False)
+    escala.set_round_digits(0)
+    escala.set_value(quer["tamanho"])
+    escala.get_accessible().set_name("Tamanho dos ícones")
+    escala.get_style_context().add_class("pontinhos")
+    for passo in TAMANHOS:
+        escala.add_mark(passo, Gtk.PositionType.BOTTOM, NOMES_TAMANHO.get(passo))
+    escala.connect("value-changed", mudou_tamanho)
+    medida.pack_start(escala, False, False, 0)
     fora.pack_start(medida, False, False, 0)
 
     some = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -540,7 +571,7 @@ def principal():
     acao.add_argument("--aplicar", choices=MODOS, metavar="MODO", help=", ".join(MODOS))
     acao.add_argument("--montar", action="store_true", help="refaz tudo de fábrica na posição já escolhida")
     acao.add_argument("--atualizar", action="store_true", help="só acrescenta o que falta")
-    args.add_argument("--tamanho", choices=TAMANHOS)
+    args.add_argument("--tamanho", type=int, choices=TAMANHOS)
     args.add_argument("--esconder", choices=("sim", "nao"))
     args.add_argument("--barra", choices=ESTILOS)
     pedido = args.parse_args()

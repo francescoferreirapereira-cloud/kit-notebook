@@ -2,7 +2,7 @@
 """Atualizações do kit: confere se há versão nova, instala e volta atrás.
 
 É a página "Atualizações" da central rápida. Pela linha de comando:
-  atualizar.py --conferir    pergunta na internet se há versão nova
+  atualizar.py --conferir    pergunta na internet se há versão nova (--avisar mostra um aviso, uma vez por versão)
   atualizar.py --instalar    baixa, confere e instala a versão nova
   atualizar.py --voltar      volta para a versão de antes
   atualizar.py --retomar     desfaz uma troca cortada no meio (falta de luz)
@@ -42,6 +42,7 @@ NO_MEIO = VERSOES + "/no-meio.json"  # existe só durante a troca: se sobrar, a 
 FALHOU = VERSOES + "/ultima-falha.json"
 AO_ENTRAR = os.path.expanduser("~/.config/autostart/kit-retomar.desktop")  # também só existe durante a troca
 CONFERIDO = os.path.expanduser("~/.cache/kit-visual/conferido.json")
+AVISADO = os.path.expanduser("~/.cache/kit-visual/avisado.json")
 REGISTRO = PASTA + "/atualizacoes.txt"
 CHAVES = ("/etc/kit-notebook/chave", os.path.join(os.path.dirname(os.path.abspath(__file__)), "chave"))
 SISTEMA = "/usr/local/sbin/kit-sistema"
@@ -431,12 +432,18 @@ def avisar(central, linha):
         central.nucleo.rodar([sys.executable, os.path.abspath(__file__), "--conferir"], mostrar)
 
 
+def atualizar_e_sair(central, saida):
+    """"Atualizar e desligar", como no Windows. saida: --halt ou --reboot, do xfce4-session-logout."""
+    central.paginas.set_visible_child_name("atualizar")
+    central.atualizar_e_sair(saida)
+
+
 def pagina(central):
     import gi
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gio, GLib, Gtk
     fora = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-    ocupado = {"sim": False}
+    ocupado, depois = {"sim": False}, {"saida": None}
 
     def frase(texto, classe):
         rotulo = Gtk.Label(label=texto, xalign=0, wrap=True, max_width_chars=1, hexpand=True)
@@ -527,24 +534,44 @@ def pagina(central):
         if nome in ("nova", "falhou"):
             rodar("--instalar")
         elif nome == "falta-senha":
-            livre(False)
-            titulo.set_text("Esperando a senha...")
-            detalhe.set_text("Digite na janela que vai abrir.")
-            pacote = "%s/%d/.pacote" % (VERSOES, instalada())
-            central.nucleo.rodar(["pkexec", SISTEMA, pacote], lambda certo, texto: (
-                livre(True), desenhar(aviso=None if certo else "Não terminou. A versão nova já funciona; dá para terminar depois.")))
+            pedir_senha()
         else:
             livre(False)
             titulo.set_text("Procurando...")
             central.nucleo.rodar([sys.executable, os.path.abspath(__file__), "--conferir", "--agora"],
                                  lambda certo, texto: (livre(True), desenhar("sem-internet" if texto == "sem-internet" else None)))
 
+    def comecar_e_sair(saida):
+        depois["saida"] = saida
+        (agir if situacao()["estado"] in ("nova", "falta-senha") else acabou)()  # se não há mais o que atualizar, só sai
+
+    central.atualizar_e_sair = comecar_e_sair
+
+    def acabou(aviso=None):
+        livre(True)
+        saida, depois["saida"] = depois["saida"], None
+        if saida:  # ela pediu para desligar ou reiniciar no fim
+            central.esconder()
+            central.nucleo.abrir(["xfce4-session-logout", saida])
+        else:
+            desenhar(aviso=aviso)
+
+    def pedir_senha():
+        livre(False)
+        titulo.set_text("Esperando a senha...")
+        detalhe.set_text("Digite na janela que vai abrir.")
+        pacote = "%s/%d/.pacote" % (VERSOES, instalada())
+        central.nucleo.rodar(["pkexec", SISTEMA, pacote], lambda certo, texto: acabou(
+            None if certo else "Não terminou. A versão nova já funciona; dá para terminar depois."))
+
     def rodar(acao):
         """Mostra cada passo enquanto o outro processo trabalha."""
         livre(False)
         lista([])
         titulo.set_text("Atualizando..." if acao == "--instalar" else "Voltando...")
-        detalhe.set_text("Não desligue o notebook.")
+        cuidado = {"--halt": "Ele desliga sozinho no fim.", "--reboot": "Ele reinicia sozinho no fim."}.get(
+            depois["saida"], "Não desligue o notebook.")
+        detalhe.set_text(cuidado)
         processo = Gio.Subprocess.new([sys.executable, os.path.abspath(__file__), acao],
                                       Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
         leitor, ultima = Gio.DataInputStream.new(processo.get_stdout_pipe()), {"texto": ""}
@@ -555,18 +582,19 @@ def pagina(central):
                 processo.wait_async(None, terminou)
                 return
             ultima["texto"] = texto
-            detalhe.set_text(texto + " Não desligue o notebook." if texto.endswith("...") else texto)
+            detalhe.set_text(texto + " " + cuidado if texto.endswith("...") else texto)
             leitor.read_line_async(GLib.PRIORITY_DEFAULT, None, chegou)
 
         def terminou(_, resultado):
             processo.wait_finish(resultado)
             certo = processo.get_if_exited() and processo.get_exit_status() == 0
-            livre(True)
-            if certo:
-                central.velha = True  # ao fechar, sai da memória: a próxima abertura já é a versão nova
-                desenhar(aviso=None if sistema_falta() else ultima["texto"] + " Feche a central e abra de novo.")
+            central.velha = central.velha or certo  # ao fechar, sai da memória: a próxima abertura já é a versão nova
+            if certo and sistema_falta() and depois["saida"]:
+                pedir_senha()
+            elif certo:
+                acabou(None if sistema_falta() else ultima["texto"] + " Feche a central e abra de novo.")
             else:
-                desenhar(aviso=ultima["texto"] or "Não deu certo. Está tudo como antes.")
+                acabou(ultima["texto"] or "Não deu certo. Está tudo como antes.")
 
         leitor.read_line_async(GLib.PRIORITY_DEFAULT, None, chegou)
 
@@ -591,7 +619,14 @@ def principal():
     acao = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
         if acao == "--conferir":
-            print(conferir("--agora" in sys.argv)["estado"])
+            agora = conferir("--agora" in sys.argv)
+            print(agora["estado"])
+            if "--avisar" in sys.argv and agora["estado"] == "nova" and ler(AVISADO).get("numero") != agora["nova"]["numero"]:
+                subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
+                                "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify",
+                                "Kit", "0", "system-software-update", "Versão nova do kit",
+                                "Quando for desligar, escolha Atualizar e desligar.", "[]", "{}", "12000"], stdout=subprocess.DEVNULL)
+                gravar(AVISADO, {"numero": agora["nova"]["numero"]})
             return 0
         acoes = {"--instalar": instalar, "--voltar": voltar, "--retomar": retomar, "--relatorio": relatorio}
         if acao not in acoes:

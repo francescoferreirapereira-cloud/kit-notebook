@@ -40,10 +40,11 @@ if [ "${1:-}" = "--desfazer" ]; then
   parar_painel; pkill -u "$EU" -x xfconfd; sleep 1
   mv -- "$HOME/.config/xfce4" "$SAIU/xfce4" && mv -T -- "$VOLTA" "$HOME/.config/xfce4"; pkill -u "$EU" -x xfconfd
   guardar "$GTK/gtk.css"; [ -f "$COPIA/gtk.css" ] && cp -a "$COPIA/gtk.css" "$GTK/gtk.css"
-  guardar "$SERVICOS/$ID.service"; guardar "$AJUSTES"
+  guardar "$SERVICOS/$ID.service"; guardar "$AJUSTES"; guardar "$INICIO/kit-conferir.desktop"
   for a in "$ID" kit-powerpoint-online kit-word-online kit-youtube-site kit-lixeira; do guardar "$APPS/$a.desktop"; done
   for a in firefox thunar mintinstall xfce-settings-manager xfce4-screenshooter; do # só os que o kit criou
     grep -qs "^X-Kit-Visual=" "$APPS/$a.desktop" && guardar "$APPS/$a.desktop"; done
+  for a in "$HOME"/.themes/Kit-*; do guardar "$a"; done
   [ -d "$COPIA/autostart" ] && cp -a "$COPIA/autostart/." "$INICIO/"
   mv -- "$COPIA" "$SAIU/copia-antes" # se montar outra vez, guarda uma cópia nova
   ligar_painel; pgrep -u "$EU" -x xfdesktop >/dev/null && xfdesktop --reload
@@ -81,7 +82,7 @@ if [ "$AQUI" != "$PASTA/versoes/$N" ]; then # guarda esta versão inteira, para 
   tar -C "$AQUI" --exclude=./fotos --exclude=./PROMPT.txt --exclude=__pycache__ -cf - . | tar -C "$T" -xf - || { echo "Não consegui guardar a versão. Parei aqui."; exit 1; }
   [ -e "$PASTA/versoes/$N" ] && mv -T -- "$PASTA/versoes/$N" "$PASTA/versoes/.velha-$N-$(date +%Y%m%d-%H%M%S)"
   mv -T -- "$T" "$PASTA/versoes/$N"; fi
-for a in icones central-rapida.py posicao.py seguranca.py atualizar.py chave; do # troca inteiro de uma vez: falta de luz não deixa arquivo pela metade
+for a in icones central-rapida.py posicao.py tema.py seguranca.py atualizar.py chave; do # troca inteiro de uma vez: falta de luz não deixa arquivo pela metade
   [ -d "$AQUI/$a" ] && { cp -r "$AQUI/$a" "$PASTA/"; continue; }
   [ -e "$AQUI/$a" ] && cp "$AQUI/$a" "$PASTA/$a.novo" && mv -f -- "$PASTA/$a.novo" "$PASTA/$a"; done
 [ -z "$ATUALIZAR" ] && [ -e "$AQUI/versao.json" ] && cp "$AQUI/versao.json" "$PASTA/versao.json"
@@ -93,6 +94,14 @@ cat > "$SERVICOS/$ID.service" <<X
 [D-BUS Service]
 Name=$ID
 Exec=/usr/bin/python3 "$PASTA/central-rapida.py" --gapplication-service
+X
+# quatro minutos depois de entrar, pergunta uma vez se há versão nova: é o que faz o "Atualizar e desligar" aparecer
+cat > "$INICIO/kit-conferir.desktop" <<X
+[Desktop Entry]
+Type=Application
+Name=Procurar versão nova do kit
+NoDisplay=true
+Exec=sh -c "sleep 240; exec nice python3 $PASTA/atualizar.py --conferir --avisar"
 X
 icone(){ # desenho do kit, ícones do próprio aplicativo que o Mint já traz (o primeiro que existir, no tamanho grande)
   local n d
@@ -144,6 +153,7 @@ tecla(){ por xfce4-keyboard-shortcuts "/commands/custom/$1" string "$2"; }
 tecla "Super_L" "xfce4-popup-whiskermenu"; tecla "Print" "xfce4-screenshooter"
 tecla "<Primary><Alt>Delete" "xfce4-taskmanager"; tecla "<Super>e" "thunar"; tecla "<Super>l" "xflock4"
 tecla "<Super>a" "gapplication launch $ID"
+por keyboards /Default/Numlock bool true; por keyboards /Default/RestoreNumlock bool true # teclado numérico já ligado
 
 # ---------- 6. fundo do kit em cada tela, só na primeira vez ----------
 if [ ! -f "$AJUSTES" ]; then

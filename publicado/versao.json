@@ -1,12 +1,13 @@
 {
- "numero": 3,
+ "numero": 4,
  "data": "26/12/2026",
  "novidades": [
-  "Barra do relógio flutuando. Dá para trocar para transparente ou cheia",
-  "Ícones dos próprios aplicativos e uma lixeira melhor",
-  "A dock some sozinha quando a janela precisa da tela inteira",
-  "Botão Atualizações: melhorias novas chegam por ele, com um toque"
+  "Tela de senha igual à do Windows: aperte uma tecla, digite e ela entra sozinha, sem Enter",
+  "Teclado numérico já vem ligado",
+  "Pastas amarelas, e cor separada para a barra, os programas e as pastas",
+  "Tamanho dos ícones numa barrinha com sete pontos",
+  "Ao desligar, dá para escolher Atualizar e desligar"
  ],
- "arquivo": "kit-3.zip",
- "sha256": "03986340fc21580ca14a8eb2a6264e01646aa277a85e21cc834d9b710511ae2f"
+ "arquivo": "kit-4.zip",
+ "sha256": "e54638149f609c79029adfde308c1cdb4bb41dafdbb83b9f0bae27f50b04b63b"
 }

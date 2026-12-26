@@ -4,7 +4,7 @@ Para Linux Mint 27 Xfce (X11). Testado no Ubuntu 26.04 com Xfce 4.20, que é a b
 ORDEM
 1. sudo desempenho/instalar-desempenho.sh NOME_DELA        memória, HD e processador
 2. ./montar-visual.sh   (SEM sudo, no terminal dela)       barra, dock, menu, central e cores
-3. sudo tela-de-bloqueio/instalar-bloqueio.sh NOME_DELA    tela de entrada e de bloqueio
+3. sudo tela-de-bloqueio/instalar-bloqueio.sh NOME_DELA    tela de entrada e de bloqueio (vale depois de reiniciar)
 4. sudo seguranca/instalar-seguranca.sh NOME_DELA          firewall, atualizações e navegador
 5. sudo atualizador/instalar-atualizador.sh NOME_DELA      deixa o botão Atualizações mexer no sistema, com senha
 
@@ -17,6 +17,8 @@ O QUE TEM
 fotos/               como tem que ficar (Wi-Fi, brilho e segurança foram simulados nas fotos)
 central-rapida.py    o painel do botão da direita da barra; só liga quando é chamado
 posicao.py           posição, tamanho e itens da barra e da dock (é o único lugar)
+tema.py              pinta as janelas dos programas: cópia do tema do Mint com os cinzas na cor escolhida
+migrar.sh            numa atualização, muda os ajustes que já existiam
 seguranca.py         a página que mostra se está tudo protegido
 atualizar.py         a página Atualizações: procura, confere a assinatura, instala e volta atrás
 chave                a metade pública da chave: só vale o que foi assinado com a outra metade
@@ -24,12 +26,19 @@ versao.json          número e novidades desta versão
 icones/              desenhos do kit
 papel-de-parede.png  primeiro fundo da tela de bloqueio; depois a central refaz na cor escolhida
 
+TELA DE SENHA
+Mostra a hora, e qualquer tecla abre a senha. O teclado numérico já vem ligado e entra sem Enter, no último caractere.
+Para isso ela guarda só quantos caracteres a senha tem, nunca a senha, em /var/lib/lightdm/.kit-tela.json.
+Quem confere a senha é o LightDM, igual antes. Se a tela do kit falhar, o kit-tela abre a comum no lugar, na hora.
+
 ONDE FICA DEPOIS DE MONTADO
 ~/.local/share/kit-visual     programa, ícones e a cópia de antes (copia-antes)
 ~/.local/share/kit-visual/versoes   uma cópia inteira de cada versão, para poder voltar
 ~/.local/share/kit-visual/atualizacoes.txt   o que foi atualizado e quando
 ~/.config/kit-visual.json     cor, posição e tamanho escolhidos
 ~/.config/gtk-3.0/gtk.css     só o trecho entre "kit-visual: inicio" e "kit-visual: fim"
+~/.themes/Kit-...             tema das janelas na cor escolhida (o kit guarda os quatro últimos)
+/usr/local/lib/kit-tela       a tela de senha
 /var/lib/kit-visual           fundo e cor da tela de bloqueio
 /etc/firefox/policies         regras do navegador
 /var/lib/kit-seguranca        como era antes da parte de segurança
@@ -47,6 +56,8 @@ Ctrl+Alt+T abre o terminal. Rode de novo o montar-visual.sh.
 PARA ELA
 Atualizar o kit: botão da direita na barra, Atualizações. Só entra versão assinada, e dá para voltar para a de antes.
 Algo estranho? Na mesma página, "Fazer relatório para ajuda" cria um arquivo na área de trabalho para mandar.
-Mudar cor, foto de fundo, foto do bloqueio e lugar da barra: botão da direita na barra, ou tecla Windows + A.
+Mudar cor da barra, dos programas e das pastas, fotos, lugar da barra e tamanho dos ícones: botão da direita na barra,
+ou tecla Windows + A.
+Quando há versão nova, Desligar e Reiniciar perguntam se é para atualizar antes, como no Windows.
 Site bom que não abre direito: clique no escudo do uBlock e desligue só naquele site.
 Os sites não perguntam mais se podem mandar aviso. Para mudar: Configurações do Firefox, Privacidade, Notificações.

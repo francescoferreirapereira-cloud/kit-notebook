@@ -22,7 +22,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 KIT, PUBLICADO = AQUI + "/kit", AQUI + "/publicado"
 PRECISA = ("montar-visual.sh", "central-rapida.py", "posicao.py", "seguranca.py", "atualizar.py", "chave", "icones/menu.svg",
            "atualizador/kit-sistema", "atualizador/instalar-atualizador.sh", "desempenho/instalar-desempenho.sh",
-           "tela-de-bloqueio/instalar-bloqueio.sh", "seguranca/instalar-seguranca.sh", "seguranca/policies.json")
+           "tela-de-bloqueio/instalar-bloqueio.sh", "tela-de-bloqueio/tela.py", "tela-de-bloqueio/kit-tela", "tema.py", "seguranca/instalar-seguranca.sh", "seguranca/policies.json")
 
 
 def arquivos():

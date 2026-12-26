@@ -5,8 +5,9 @@ Abre pelo botão da barra:  gapplication launch br.kit.CentralRapida
 O D-Bus liga o programa só quando ele é chamado. Depois de alguns minutos
 fechado, ele sai sozinho da memória. Não acessa a internet e não usa root.
 
-Também cuida das cores (barra, dock, janelas, fundo e tela de bloqueio):
-  central-rapida.py --cor "#2b69d9" [--claro] [--fundo]
+Também cuida das cores (barra, dock, janelas, pastas, fundo e tela de bloqueio):
+  central-rapida.py --cor "#2b69d9" [--claro] [--fundo] [--programas VARIANTE] [--pastas VARIANTE]
+VARIANTE é a cor do tema Mint-Y (Blue, Sand...); "igual" acompanha a cor da barra.
 E das fotos escolhidas por ela para o fundo, o bloqueio e o perfil.
 """
 import colorsys
@@ -49,6 +50,8 @@ CORES = (
     ("Turquesa", "#117d8c", "Teal"),
     ("Grafite", "#5c6678", "Grey"),
 )
+AMARELO = "Sand"  # o amarelo das pastas do Mint-Y; a barra não tem, porque letra branca some nele
+CORES_JANELAS = CORES + (("Amarelo", "#c8912f", AMARELO),)
 
 
 def claridade(rgb):
@@ -106,6 +109,9 @@ window.central { background-color: transparent; }
 .central-caixa scale highlight { background-image: none; background-color: {claro}; border: none; border-radius: 4px; }
 .central-caixa scale slider { background-image: none; background-color: {claro}; border: none; box-shadow: none;
   min-width: 16px; min-height: 16px; margin: -5px; border-radius: 9px; }
+.central-caixa scale.pontinhos { padding: 6px 14px 0 14px; }
+.central-caixa scale.pontinhos marks { margin-top: 8px; color: {texto2}; font-size: 12px; }
+.central-caixa scale.pontinhos indicator { min-width: 6px; min-height: 6px; border-radius: 3px; background-color: {claro}; color: transparent; margin-bottom: 4px; }
 .central-caixa button.linha { border-radius: 10px; padding: 0 10px; min-height: 42px; }
 .central-caixa button.linha:hover { background-color: {passou}; }
 .central-caixa .dica { font-size: 12px; color: {texto2}; }
@@ -235,8 +241,9 @@ def primeiro(*opcoes):
 
 
 def ler_ajustes():
-    """Escolhas salvas. Completa o que faltar, sem jogar fora o que as outras páginas guardaram."""
-    dados = {"cor": COR_PADRAO, "claro": False}
+    """Escolhas salvas. Completa o que faltar, sem jogar fora o que as outras páginas guardaram.
+    programas e pastas: variante do Mint-Y, ou None para acompanhar a cor da barra."""
+    dados = {"cor": COR_PADRAO, "claro": False, "programas": None, "pastas": AMARELO}
     try:
         with open(AJUSTES) as arq:
             dados.update(json.load(arq))
@@ -296,8 +303,8 @@ def barra_sem_fundo(dados):
     return dados.get("posicao") != "windows" and dados.get("estilo_barra", "flutuando") != "cheia"
 
 
-def aplicar_cor(cor, claro=False, forcar_fundo=False, largura=1366, altura=768):
-    """Pinta barra, dock, menu, janelas, papel de parede e tela de bloqueio."""
+def aplicar_cor(cor, claro=False, forcar_fundo=False, largura=1366, altura=768, partes=None):
+    """Pinta barra, dock, menu, janelas, pastas, papel de parede e tela de bloqueio."""
     tons = paleta(cor)
     # 1. barra, dock e menu: bloco marcado dentro do gtk.css da pessoa
     marca = ("/* kit-visual: inicio */", "/* kit-visual: fim */")
@@ -332,17 +339,20 @@ def aplicar_cor(cor, claro=False, forcar_fundo=False, largura=1366, altura=768):
     for velho in glob.glob(PASTA + "/fundo-*.png") + (glob.glob(PASTA + "/foto-*.jpg") if forcar_fundo else []):
         if velho != fundo:
             os.remove(velho)
-    # 3. janelas e ícones: variante do tema Mint-Y, se existir
-    variante = variante_mint(cor)
-    fim = "-" + variante if variante else ""
-    tema = "Mint-Y" + ("" if claro else "-Dark") + fim
+    # 3. programas e pastas: a cor que ela escolheu para eles, ou a variante do Mint-Y mais parecida com a da barra
+    ajustes = dict(ler_ajustes(), **(partes or {}))
+    fim = {parte: "-" + (variante_mint(cor) if ajustes[parte] is None else ajustes[parte]) for parte in ("programas", "pastas")}
+    tema = ("Mint-Y" + ("" if claro else "-Dark") + fim["programas"]).rstrip("-")
     if tema_existe(tema, "themes"):
+        pinta = carregar_extra("tema")
+        if pinta:  # o Mint só colore os detalhes: o fundo das janelas quem colore é o tema.py
+            tema = pinta.montar(tema, next((tom for _, tom, nome in CORES_JANELAS if nome == ajustes["programas"]), cor), claro)
         xfconf("-c", "xsettings", "-p", "/Net/ThemeName", "-n", "-t", "string", "-s", tema)
         xfconf("-c", "xfwm4", "-p", "/general/theme", "-n", "-t", "string", "-s", tema)
-    if tema_existe("Mint-Y" + fim, "icons"):
-        xfconf("-c", "xsettings", "-p", "/Net/IconThemeName", "-n", "-t", "string", "-s", "Mint-Y" + fim)
+    pastas = ("Mint-Y" + fim["pastas"]).rstrip("-")
+    if tema_existe(pastas, "icons"):
+        xfconf("-c", "xsettings", "-p", "/Net/IconThemeName", "-n", "-t", "string", "-s", pastas)
     # 4. tela de bloqueio, se foi instalada (foto escolhida por ela fica)
-    ajustes = ler_ajustes()
     if forcar_fundo:
         ajustes["foto_bloqueio"] = False
     if os.access(BLOQUEIO, os.W_OK):
@@ -538,8 +548,17 @@ class Central(Gtk.ApplicationWindow):
             elif comando:
                 lista.pack_start(self._linha(nome, dica, comando), False, False, 0)
         fora.pack_start(lista, False, False, 0)
-        fora.pack_start(self._energia(), False, False, 0)
+        normal = Gtk.Box(spacing=8, homogeneous=True)
+        for nome, acao in (
+            ("Bloquear", lambda *_: (self.esconder(), abrir(["xflock4"]))),
+            ("Suspender", lambda *_: (self.esconder(), abrir(["xfce4-session-logout", "--suspend"]))),
+            ("Reiniciar", lambda *_: self.perguntar("--reboot")),
+            ("Desligar", lambda *_: self.perguntar("--halt")),
+        ):
+            normal.pack_start(self._botao(nome, acao), True, True, 0)
+        fora.pack_start(normal, False, False, 0)
         self.paginas.add_named(self._pagina_cores(), "cores")
+        self.paginas.add_named(self._pagina_energia(), "energia")
         for nome, extra in self.extras.items():
             try:
                 self.paginas.add_named(extra.pagina(self), nome)
@@ -585,25 +604,34 @@ class Central(Gtk.ApplicationWindow):
         botao.connect("clicked", clicou)
         return botao
 
-    def _energia(self):
-        self.pilha = Gtk.Stack(transition_type=Gtk.StackTransitionType.NONE, hhomogeneous=True)
-        normal = Gtk.Box(spacing=8, homogeneous=True)
-        for nome, acao in (
-            ("Bloquear", lambda *_: (self.esconder(), abrir(["xflock4"]))),
-            ("Suspender", lambda *_: (self.esconder(), abrir(["xfce4-session-logout", "--suspend"]))),
-            ("Reiniciar", lambda *_: self.pilha.set_visible_child_name("--reboot")),
-            ("Desligar", lambda *_: self.pilha.set_visible_child_name("--halt")),
-        ):
-            normal.pack_start(self._botao(nome, acao), True, True, 0)
-        self.pilha.add_named(normal, "normal")
-        for opcao, nome in (("--reboot", "Reiniciar agora"), ("--halt", "Desligar agora")):
-            linha = Gtk.Box(spacing=8, homogeneous=True)
-            linha.pack_start(self._botao("Cancelar", lambda *_: self.pilha.set_visible_child_name("normal")), True, True, 0)
-            sim = self._botao(nome, lambda _, o=opcao: (self.esconder(), abrir(["xfce4-session-logout", o])))
-            sim.get_style_context().add_class("confirma")
-            linha.pack_start(sim, True, True, 0)
-            self.pilha.add_named(linha, opcao)
-        return self.pilha
+    def _pagina_energia(self):
+        """Reiniciar ou desligar. Com versão nova do kit, oferece atualizar antes, como o Windows."""
+        pagina = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.pergunta = Gtk.Label(xalign=0)
+        self.pergunta.get_style_context().add_class("titulo")
+        self.novidade = Gtk.Label(label="Tem versão nova do kit. Atualizar leva cerca de um minuto a mais.", xalign=0,
+                                  wrap=True, max_width_chars=40, no_show_all=True)
+        self.novidade.get_style_context().add_class("dica")
+        self.atualizar_antes = self._botao("", lambda *_: self.extras["atualizar"].atualizar_e_sair(self, self.saida))
+        self.atualizar_antes.set_no_show_all(True)
+        self.atualizar_antes.get_style_context().add_class("principal")
+        self.sair_agora = self._botao("", lambda *_: (self.esconder(), abrir(["xfce4-session-logout", self.saida])))
+        self.sair_agora.get_style_context().add_class("confirma")
+        for peca in (self.pergunta, self.novidade, self.atualizar_antes, self.sair_agora,
+                     self._botao("Cancelar", lambda *_: self.esconder())):
+            pagina.pack_start(peca, False, False, 0)
+        return pagina
+
+    def perguntar(self, saida):
+        self.saida, verbo = saida, {"--reboot": "reiniciar", "--halt": "desligar"}[saida]
+        tem = "atualizar" in self.extras and self.extras["atualizar"].situacao()["estado"] in ("nova", "falta-senha")
+        self.pergunta.set_text("Quer %s o notebook?" % verbo)
+        self.atualizar_antes.set_label("Atualizar e " + verbo)
+        self.sair_agora.set_label(verbo.capitalize() + (" sem atualizar" if tem else " agora"))
+        for peca in (self.novidade, self.atualizar_antes):
+            peca.set_visible(tem)
+        self.paginas.set_visible_child_name("energia")
+        (self.atualizar_antes if tem else self.sair_agora).grab_focus()
 
     def _botao(self, nome, acao):
         botao = Gtk.Button(label=nome)
@@ -618,9 +646,18 @@ class Central(Gtk.ApplicationWindow):
         pagina.pack_start(titulo, False, False, 0)
         ajustes = ler_ajustes()
         self._silencio = True
-        self.amostras = {}
+        self.partes, self.amostras, self.parte = {parte: ajustes[parte] for parte in ("programas", "pastas")}, {}, "barra"
+        fila = Gtk.Box(spacing=8, homogeneous=True)
+        primeira = None
+        for parte, nome in (("barra", "Barra e fundo"), ("programas", "Programas"), ("pastas", "Pastas")):
+            primeira = botao = Gtk.RadioButton.new_with_label_from_widget(primeira, nome)
+            botao.set_mode(False)
+            botao.get_style_context().add_class("energia")
+            botao.connect("toggled", self._escolheu_parte, parte)
+            fila.pack_start(botao, True, True, 0)
+        pagina.pack_start(fila, False, False, 0)
         grade = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
-        for i, (nome, cor, _) in enumerate(CORES):
+        for i, (nome, cor, variante) in enumerate(CORES_JANELAS):
             botao = Gtk.ToggleButton(label=nome, tooltip_text=nome)
             botao.get_child().set_property("wrap", False)
             estilo = botao.get_style_context()
@@ -629,12 +666,18 @@ class Central(Gtk.ApplicationWindow):
             tinta.load_from_data(("button.cor{background-color:%s} button.cor label{font-size:12px;color:#fff}" % cor).encode())
             estilo.add_provider(tinta, Gtk.STYLE_PROVIDER_PRIORITY_USER + 2)
             botao.get_child().get_style_context().add_provider(tinta, Gtk.STYLE_PROVIDER_PRIORITY_USER + 2)
-            botao.set_active(cor == ajustes["cor"])
-            botao.connect("toggled", self._escolheu_cor, cor)
-            grade.attach(botao, i % 4, i // 4, 1, 1)
-            self.amostras[cor] = botao
+            botao.connect("toggled", self._escolheu_cor, cor, variante)
+            grade.attach(botao, i % 3, i // 3, 1, 1)
+            self.amostras[cor, variante] = botao
+        self.amarelo = botao
+        self.amarelo.set_no_show_all(True)
+        self.outra = self._botao("Outra cor", self._outra_cor)
+        grade.attach(self.outra, 2, 2, 1, 1)
         pagina.pack_start(grade, False, False, 0)
-        pagina.pack_start(self._botao("Escolher outra cor", self._outra_cor), False, False, 0)
+        self.igual = Gtk.ToggleButton(label="Igual à cor da barra", no_show_all=True)
+        self.igual.get_style_context().add_class("energia")
+        self.igual.connect("toggled", self._escolheu_cor, None, None)
+        pagina.pack_start(self.igual, False, False, 0)
 
         temas = Gtk.Box(spacing=8, homogeneous=True)
         self.escuro = Gtk.ToggleButton(label="Janelas escuras")
@@ -660,12 +703,35 @@ class Central(Gtk.ApplicationWindow):
         pagina.pack_start(fotos, False, False, 0)
         pagina.pack_start(self._botao("Voltar", lambda *_: self.paginas.set_visible_child_name("inicio")), False, False, 0)
         self._silencio = False
+        self._marcar_cores(ajustes["cor"])
         return pagina
 
     # ---------- cores ----------
-    def _escolheu_cor(self, _, cor):
-        if not self._silencio:
-            self.pintar_tudo(cor, ler_ajustes().get("claro", False))
+    def _escolheu_parte(self, botao, parte):
+        if botao.get_active():
+            self.parte = parte
+            for peca in (self.amarelo, self.igual):
+                peca.set_visible(parte != "barra")
+            self.outra.set_visible(parte == "barra")
+            self._marcar_cores(ler_ajustes()["cor"])
+
+    def _marcar_cores(self, cor):
+        """Mostra marcada a cor da parte escolhida em cima: barra, programas ou pastas."""
+        self._silencio = True
+        for (tom, variante), botao in self.amostras.items():
+            botao.set_active(tom == cor if self.parte == "barra" else variante == self.partes[self.parte])
+        self.igual.set_active(self.parte != "barra" and self.partes[self.parte] is None)
+        self._silencio = False
+
+    def _escolheu_cor(self, _, cor, variante):
+        if self._silencio:
+            return
+        ajustes = ler_ajustes()
+        if self.parte == "barra":
+            ajustes["cor"] = cor
+        else:
+            self.partes[self.parte] = variante
+        self.pintar_tudo(ajustes["cor"], ajustes.get("claro", False))
 
     def _escolheu_tema(self, _, claro):
         if not self._silencio:
@@ -727,9 +793,8 @@ class Central(Gtk.ApplicationWindow):
         self._soltar()
 
     def pintar_tudo(self, cor, claro, ondas=False):
+        self._marcar_cores(cor)
         self._silencio = True
-        for tom, botao in self.amostras.items():
-            botao.set_active(tom == cor)
         self.claro.set_active(claro)
         self.escuro.set_active(not claro)
         self._silencio = False
@@ -738,7 +803,8 @@ class Central(Gtk.ApplicationWindow):
         # uma troca por vez: clicando rápido em várias cores, só a última é aplicada
         ondas = ondas or "--fundo" in (self._pedido or [])
         self._pedido = [sys.executable, os.path.abspath(__file__), "--cor", cor, "--painel"] \
-            + (["--claro"] if claro else []) + (["--fundo"] if ondas else [])
+            + (["--claro"] if claro else []) + (["--fundo"] if ondas else []) \
+            + [parte for nome, variante in self.partes.items() for parte in ("--" + nome, "igual" if variante is None else variante)]
         if not self._pintando:
             self._proxima_cor()
 
@@ -773,19 +839,25 @@ class Central(Gtk.ApplicationWindow):
                 self.get_application().agendar_saida()
         return False
 
-    def alternar(self):
-        if self.get_visible():
+    def alternar(self, saida=None):
+        """saida: --reboot ou --halt abre direto na pergunta (é o botão do menu Iniciar)."""
+        if self.get_visible() and not saida:
             self.esconder()
             return
         # o clique no botão da barra já fecha a janela por perda de foco: não reabrir
-        if GLib.get_monotonic_time() - self.fechou_em < 350000:
+        if not saida and GLib.get_monotonic_time() - self.fechou_em < 350000:
             return
-        self.pilha.set_visible_child_name("normal")
+        if self.segurar:  # no meio de uma atualização: continua mostrando ela, sem oferecer para desligar
+            self.present_with_time(Gdk.CURRENT_TIME)
+            return
         self.paginas.set_visible_child_name("inicio")
+        if saida:
+            self.perguntar(saida)
         self.posicionar()
         self.show()
         self.present_with_time(Gdk.CURRENT_TIME)
-        self.wifi.grab_focus()
+        if not saida:
+            self.wifi.grab_focus()
         self.ler_tudo()
 
     def posicionar(self):
@@ -941,17 +1013,21 @@ class App(Gtk.Application):
         self.estilo = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.estilo, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.usar_paleta(ler_ajustes()["cor"])
+        for nome in ("reiniciar", "desligar"):
+            acao = Gio.SimpleAction.new(nome, None)
+            acao.connect("activate", lambda _, __, saida: self.do_activate(saida), {"reiniciar": "--reboot", "desligar": "--halt"}[nome])
+            self.add_action(acao)
 
     def usar_paleta(self, cor):
         self.estilo.load_from_data(pintar(CSS, paleta(cor)).encode())
 
-    def do_activate(self):
+    def do_activate(self, saida=None):
         if self._saida:
             GLib.source_remove(self._saida)
             self._saida = 0
         if not self.janela:
             self.janela = Central(self)
-        self.janela.alternar()
+        self.janela.alternar(saida)
 
     def agendar_saida(self):
         if not self._saida:
@@ -982,9 +1058,11 @@ def principal(args):
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", cor):
         print("Use uma cor assim: #2b69d9")
         return 1
+    partes = {nome: None if args[args.index("--" + nome) + 1] == "igual" else args[args.index("--" + nome) + 1]
+              for nome in ("programas", "pastas") if "--" + nome in args}
     posicao = carregar_extra("posicao")
     with posicao.uma_por_vez() if posicao else contextlib.nullcontext():  # cor e posição mexem na mesma barra
-        aplicar_cor(cor, "--claro" in args, "--fundo" in args, *tamanho_da_tela())
+        aplicar_cor(cor, "--claro" in args, "--fundo" in args, *tamanho_da_tela(), partes)
         if posicao and "--painel" in args:
             posicao.religar()
     return 0

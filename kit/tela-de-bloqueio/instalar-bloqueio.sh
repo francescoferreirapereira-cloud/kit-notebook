@@ -1,6 +1,8 @@
 #!/bin/bash
-# Troca a tela de entrada e de bloqueio por uma no jeito do Windows:
-# foto, nome e senha no meio; hora embaixo; botão com Suspender, Reiniciar e Desligar.
+# Troca a tela de entrada e de bloqueio por uma no jeito do Windows: a hora, qualquer tecla abre a senha, o teclado
+# numérico já vem ligado e ela entra sem Enter. Botão com Suspender, Reiniciar e Desligar.
+# São duas telas: a do kit (tela.py) e, de reserva, a lightdm-gtk-greeter com as mesmas cores. Se a primeira falhar,
+# o kit-tela abre a segunda no lugar, na hora.
 # Rode com a sessão dela aberta:
 #   sudo ./instalar-bloqueio.sh NOME_DO_USUARIO
 #   sudo ./instalar-bloqueio.sh --desfazer NOME_DO_USUARIO
@@ -16,6 +18,8 @@ SAIU="/var/lib/kit-visual-removido/$DATA"
 SEAT=/etc/lightdm/lightdm.conf.d/90-kit-visual.conf
 CONF=/etc/lightdm/lightdm-gtk-greeter.conf.d/90-kit-visual.conf
 TEMA=/usr/share/themes/KitBloqueio
+TELA=/usr/local/lib/kit-tela
+ENTRADA=/usr/share/xgreeters/kit-tela.desktop
 SOCORRO=/usr/local/sbin/kit-tela-antiga  # cópia deste arquivo: desfaz sem precisar da pasta do kit nem do nome
 DESFAZER=0; QUEM=
 if [ "$0" -ef "$SOCORRO" ]; then DESFAZER=1; QUEM="$(stat -c %U /var/lib/kit-visual)"
@@ -61,7 +65,7 @@ FIM
 
 if [ "$DESFAZER" = 1 ]; then
   [ -e "$CONF" ] || [ -e "$SOCORRO" ] || { echo "A tela do kit não está instalada. Não mudei nada."; exit 0; }
-  guardar "$SEAT"; guardar "$CONF"
+  guardar "$SEAT"; guardar "$CONF"; guardar "$ENTRADA"; guardar "$TELA"
   # o pacote desta tela também se põe como padrão: se for o caso, aponta de volta para a do Mint
   [ "$(tela_em_uso)" = slick-greeter ] || [ ! -e /usr/share/xgreeters/slick-greeter.desktop ] || printf '[Seat:*]\ngreeter-session=slick-greeter\n' > "$SEAT"
   parte_dela desfazer && guardar "$SOCORRO" || echo "AVISO: não consegui devolver os ajustes da sessão de $QUEM. Rode de novo com a sessão dela aberta."
@@ -110,9 +114,16 @@ install -d -o "$QUEM" -g "$(id -gn "$QUEM")" -m755 /var/lib/kit-visual
 [ -e /var/lib/kit-visual/fundo.png ] || como tee /var/lib/kit-visual/fundo.png < "$AQUI/../papel-de-parede.png" >/dev/null
 install -m755 "$AQUI/${0##*/}" "$SOCORRO"
 install -m644 "$AQUI/lightdm-gtk-greeter.conf" "$CONF"
-install -m644 "$AQUI/90-kit-visual.conf" "$SEAT"
+# a tela do kit. Troca arquivo por arquivo, inteiro de uma vez: ela pode estar aberta agora
+install -d -m755 "$TELA"
+for a in tela.py tela.css cor-padrao.css pessoa.png kit-tela; do
+  install -m "$([ "$a" = kit-tela ] && echo 755 || echo 644)" "$AQUI/$a" "$TELA/$a.novo" && mv -f -- "$TELA/$a.novo" "$TELA/$a"; done
+QUAL=kit-tela
+if runuser -u lightdm -- env HOME=/var/lib/lightdm /usr/bin/python3 -I "$TELA/tela.py" --provar; then install -m644 "$AQUI/kit-tela.desktop" "$ENTRADA"
+else echo "AVISO: a tela do kit não abre neste sistema. Deixei a de reserva, que pede a senha com Enter."; QUAL=lightdm-gtk-greeter; fi
+printf '[Seat:*]\ngreeter-session=%s\n' "$QUAL" > "$SEAT.novo" && mv -f -- "$SEAT.novo" "$SEAT"
 
-if [ "$(tela_em_uso)" != lightdm-gtk-greeter ]; then
+if [ "$(tela_em_uso)" != "$QUAL" ]; then
   echo "PAREI: outro arquivo em /etc/lightdm manda usar a tela \"$(tela_em_uso)\". Voltei como estava."
   guardar "$SEAT"; guardar "$CONF"; exit 1
 fi
@@ -132,5 +143,4 @@ if os.path.exists(central):
     subprocess.call([sys.executable, central, "--cor", ajustes.get("cor", "#2b69d9")] + (["--claro"] if ajustes.get("claro") else []))
 FIM
 echo "Pronto. Vale depois de reiniciar ou de sair da sessão e entrar de novo. Teste com Super+L."
-echo "Para voltar: sudo $0 --desfazer $QUEM"
-echo "SOCORRO, se a tela não abrir: Ctrl+Alt+F3, entrar com usuário e senha e digitar: sudo kit-tela-antiga"
+echo "Para voltar à tela do Mint, ou se ela não abrir (Ctrl+Alt+F3, entrar com usuário e senha): sudo kit-tela-antiga"

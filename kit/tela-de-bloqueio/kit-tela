@@ -1,0 +1,9 @@
+#!/bin/sh
+# O LightDM chama este arquivo para mostrar a tela de entrada e de bloqueio.
+# Se a tela do kit falhar ou não aparecer, abre a comum, que pede a senha do mesmo jeito: ninguém fica de fora.
+/usr/bin/python3 -I /usr/local/lib/kit-tela/tela.py &
+TELA=$!
+trap 'kill -9 "$TELA" 2>/dev/null; exit 0' TERM INT HUP
+wait "$TELA" && exit 0
+echo "kit-tela: a tela do kit parou, abrindo a comum" >&2
+exec lightdm-gtk-greeter

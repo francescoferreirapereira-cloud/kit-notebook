@@ -1,6 +1,6 @@
 # Kit do notebook
 
-Deixa um Linux Mint Xfce leve, bonito e fácil de usar num notebook antigo: barra, dock com miniatura, menu, central rápida, cores, tela de bloqueio, ajustes de desempenho e segurança. Tudo em português.
+Deixa um Linux Mint Xfce leve, bonito e fácil de usar num notebook antigo, para estudar: barra, dock com miniatura, menu, central rápida, cores, tela de senha, ajustes de desempenho e segurança. Tudo em português.
 
 - `kit/`: o que é instalado. Comece pelo `kit/LEIA-ME.txt`.
 - `fotos/`: como fica.

@@ -23,6 +23,11 @@ if [ ! -e "$R/pronto" ]; then
   chroot "$R" useradd -m -u 1097 -s /bin/bash -c Maria maria
   touch "$R/pronto"
 fi
+# os temas do Mint não existem no Ubuntu: põe uns de mentira, só para conferir se as cores são trocadas
+for t in Blue Purple; do [ -d "$R/usr/share/themes/Mint-Y-Dark-$t" ] || { mkdir -p "$R/usr/share/themes/Mint-Y-Dark-$t/gtk-3.0"
+  printf '.background { background-color: #2e2e33; color: #dadada; }\n' > "$R/usr/share/themes/Mint-Y-Dark-$t/gtk-3.0/gtk.css"; }; done
+for t in Sand Red; do [ -d "$R/usr/share/icons/Mint-Y-$t" ] || { mkdir -p "$R/usr/share/icons/Mint-Y-$t"
+  printf '[Icon Theme]\nName=Mint-Y-%s\nInherits=Adwaita,hicolor\nDirectories=\n' "$t" > "$R/usr/share/icons/Mint-Y-$t/index.theme"; }; done
 for d in proc sys dev; do mountpoint -q "$R/$d" || mount --bind /$d "$R/$d"; done
 mkdir -p "$R/run/user/1097" "$R/out"; chown 1097:1097 "$R/run/user/1097" "$R/out"; chmod 700 "$R/run/user/1097"
 cat > "$R/out/sessao.sh" <<'Y'
