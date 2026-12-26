@@ -2,7 +2,7 @@
 """Atualizações do kit: confere se há versão nova, instala e volta atrás.
 
 É a página "Atualizações" da central rápida. Pela linha de comando:
-  atualizar.py --conferir    pergunta na internet se há versão nova (--avisar mostra um aviso, uma vez por versão)
+  atualizar.py --conferir    pergunta na internet se há versão nova (--avisar mostra um aviso)
   atualizar.py --instalar    baixa, confere e instala a versão nova
   atualizar.py --voltar      volta para a versão de antes
   atualizar.py --retomar     desfaz uma troca cortada no meio (falta de luz)
@@ -42,7 +42,6 @@ NO_MEIO = VERSOES + "/no-meio.json"  # existe só durante a troca: se sobrar, a 
 FALHOU = VERSOES + "/ultima-falha.json"
 AO_ENTRAR = os.path.expanduser("~/.config/autostart/kit-retomar.desktop")  # também só existe durante a troca
 CONFERIDO = os.path.expanduser("~/.cache/kit-visual/conferido.json")
-AVISADO = os.path.expanduser("~/.cache/kit-visual/avisado.json")
 REGISTRO = PASTA + "/atualizacoes.txt"
 CHAVES = ("/etc/kit-notebook/chave", os.path.join(os.path.dirname(os.path.abspath(__file__)), "chave"))
 SISTEMA = "/usr/local/sbin/kit-sistema"
@@ -50,8 +49,10 @@ FEITO_NO_SISTEMA = "/var/lib/kit-notebook/sistema.json"
 # parte que precisa de senha: arquivo que mostra que ela está instalada
 PARTES = {"atualizador": SISTEMA, "desempenho": "/etc/tmpfiles.d/kit-zswap.conf",
           "tela-de-bloqueio": "/etc/lightdm/lightdm-gtk-greeter.conf.d/90-kit-visual.conf",
-          "seguranca": "/var/lib/kit-seguranca/estado"}
-NOMES = {"atualizador": "atualizador", "desempenho": "desempenho", "tela-de-bloqueio": "tela de bloqueio", "seguranca": "segurança"}
+          "seguranca": "/var/lib/kit-seguranca/estado",
+          "abertura": "/usr/share/plymouth/themes/kit-abertura/abertura.png"}
+NOMES = {"atualizador": "atualizador", "desempenho": "desempenho", "tela-de-bloqueio": "tela de bloqueio", "seguranca": "segurança",
+         "abertura": "tela de ligar"}
 LIMITE = 8 * 1024 * 1024
 HORAS = 20  # não pergunta na internet mais que uma vez por dia sozinho
 
@@ -278,6 +279,7 @@ def trocar(para, extra=None):
     novo = ler("%s/%d/versao.json" % (VERSOES, para))
     novo.update(extra if extra is not None else {"anterior": de.get("numero", 0)})
     gravar(INSTALADA, novo)
+    os.sync()
     fim_da_troca(VERSOES + "/ultima-troca.json")
     if ler(FALHOU).get("para") == para:  # falhou uma vez, mas agora deu certo
         os.remove(FALHOU)
@@ -443,7 +445,7 @@ def pagina(central):
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gio, GLib, Gtk
     fora = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-    ocupado, depois = {"sim": False}, {"saida": None}
+    ocupado, depois, mostrado = {"sim": False}, {"saida": None}, {"estado": None}
 
     def frase(texto, classe):
         rotulo = Gtk.Label(label=texto, xalign=0, wrap=True, max_width_chars=1, hexpand=True)
@@ -479,6 +481,7 @@ def pagina(central):
     def desenhar(estado=None, aviso=None):
         agora = situacao()
         nome = estado or agora["estado"]
+        mostrado["estado"] = nome
         aqui, nova = agora["aqui"], agora["nova"]
         qual = "Versão %s, de %s." % (aqui.get("numero", "?"), aqui.get("data", "?"))
         botao = "Procurar de novo"
@@ -530,7 +533,7 @@ def pagina(central):
             central.segurar = True  # não fecha no meio
 
     def agir():
-        nome = situacao()["estado"]
+        nome = mostrado["estado"]  # faz o que está escrito no botão, mesmo se a resposta mudou enquanto a página estava aberta
         if nome in ("nova", "falhou"):
             rodar("--instalar")
         elif nome == "falta-senha":
@@ -543,6 +546,7 @@ def pagina(central):
 
     def comecar_e_sair(saida):
         depois["saida"] = saida
+        mostrado["estado"] = situacao()["estado"]
         (agir if situacao()["estado"] in ("nova", "falta-senha") else acabou)()  # se não há mais o que atualizar, só sai
 
     central.atualizar_e_sair = comecar_e_sair
@@ -561,8 +565,13 @@ def pagina(central):
         titulo.set_text("Esperando a senha...")
         detalhe.set_text("Digite na janela que vai abrir.")
         pacote = "%s/%d/.pacote" % (VERSOES, instalada())
-        central.nucleo.rodar(["pkexec", SISTEMA, pacote], lambda certo, texto: acabou(
-            None if certo else "Não terminou. A versão nova já funciona; dá para terminar depois."))
+
+        def pronto(certo, texto):
+            if not certo:  # vai no relatório: sem isto, ninguém descobre o que parou
+                anotar("parte do sistema não terminou: %s" % (" / ".join(texto.splitlines()[-4:]) or "sem senha ou sem resposta"))
+            acabou(None if certo else "Não terminou. A versão nova já funciona; dá para terminar depois.")
+
+        central.nucleo.rodar(["pkexec", SISTEMA, pacote], pronto)
 
     def rodar(acao):
         """Mostra cada passo enquanto o outro processo trabalha."""
@@ -620,13 +629,17 @@ def principal():
     try:
         if acao == "--conferir":
             agora = conferir("--agora" in sys.argv)
+            for espera in (180, 600) if "--insistir" in sys.argv else ():  # ao ligar, o Wi-Fi às vezes demora
+                if agora["estado"] != "sem-internet":
+                    break
+                time.sleep(espera)
+                agora = conferir(True)
             print(agora["estado"])
-            if "--avisar" in sys.argv and agora["estado"] == "nova" and ler(AVISADO).get("numero") != agora["nova"]["numero"]:
+            if "--avisar" in sys.argv and agora["estado"] == "nova":
                 subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
                                 "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify",
                                 "Kit", "0", "system-software-update", "Versão nova do kit",
                                 "Quando for desligar, escolha Atualizar e desligar.", "[]", "{}", "12000"], stdout=subprocess.DEVNULL)
-                gravar(AVISADO, {"numero": agora["nova"]["numero"]})
             return 0
         acoes = {"--instalar": instalar, "--voltar": voltar, "--retomar": retomar, "--relatorio": relatorio}
         if acao not in acoes:
@@ -636,7 +649,10 @@ def principal():
     except Recusado as erro:
         diz(str(erro))
         return 3
-    except urllib.error.URLError:
+    except urllib.error.HTTPError:
+        diz("O lugar das atualizações não respondeu direito. Tente de novo mais tarde.")
+        return 4
+    except (urllib.error.URLError, TimeoutError):
         diz("Sem internet. Tente de novo mais tarde.")
         return 4
     except OSError as erro:

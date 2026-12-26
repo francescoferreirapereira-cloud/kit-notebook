@@ -1,6 +1,9 @@
 #!/bin/sh
 # O LightDM chama este arquivo para mostrar a tela de entrada e de bloqueio.
 # Se a tela do kit falhar ou não aparecer, abre a comum, que pede a senha do mesmo jeito: ninguém fica de fora.
+# até ela aparecer, o ponteiro do X é um "x" feio, e quem digita nessa hora perde o que digitou: mostra "espere".
+# Com a abertura do kit o ponteiro fica escondido (abertura/pintar.py)
+[ -e /etc/lightdm/lightdm.conf.d/91-kit-abertura.conf ] || xsetroot -cursor_name watch 2>/dev/null &
 /usr/bin/python3 -I /usr/local/lib/kit-tela/tela.py &
 TELA=$!
 trap 'kill -9 "$TELA" 2>/dev/null; exit 0' TERM INT HUP

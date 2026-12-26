@@ -2,8 +2,9 @@
 """Tela de entrada e de bloqueio do kit, no jeito do Windows.
 
 Mostra a hora, e qualquer tecla abre a parte da senha. O teclado numérico já vem ligado e escreve número até com a luz
-do Num Lock apagada. Entra sem Enter, como no celular: quando uma senha dá certo, guarda só quantos caracteres ela tem,
-nunca a senha, e das próximas vezes entra no último. Sem saber o tamanho, entra quando a pessoa para de digitar.
+do Num Lock apagada. O que for digitado enquanto ela ainda carrega não se perde. Entra sem Enter, como no celular:
+quando uma senha dá certo, guarda só quantos caracteres ela tem, nunca a senha, e das próximas vezes entra no último.
+Sem saber o tamanho, entra quando a pessoa para de digitar.
 
 Quem confere a senha é o LightDM. Se este programa falhar, o kit-tela abre a tela comum no lugar dele.
   tela.py --provar   confere se dá para abrir aqui, sem mostrar nada
@@ -19,9 +20,59 @@ import sys
 import time
 import traceback
 
+INICIO = time.monotonic()
 signal.alarm(45)  # se travar antes de aparecer, o sistema encerra este programa e o kit-tela abre a tela comum
 os.umask(0o077)
 os.environ.update(GDK_BACKEND="x11", GDK_CORE_DEVICE_EVENTS="1", NO_AT_BRIDGE="1", GTK_IM_MODULE="gtk-im-context-simple")
+
+# ---------- antes de carregar o resto ----------
+# No HD, carregar o GTK leva segundos. O que ela digita nessa hora fica guardado aqui e vai para a senha quando a tela aparece.
+PONTEIRO, TEXTO, SIM = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int
+
+
+class Biblioteca:
+    def __init__(self, arquivo, prefixo, **funcoes):
+        abertas = ctypes.CDLL(arquivo)
+        for nome, (volta, *entradas) in funcoes.items():
+            funcao = getattr(abertas, prefixo + nome)
+            funcao.restype, funcao.argtypes = volta, entradas
+            setattr(self, nome, funcao)
+
+
+X = Biblioteca(
+    "libX11.so.6", "X", OpenDisplay=(PONTEIRO, TEXTO), CloseDisplay=(SIM, PONTEIRO), SetErrorHandler=(PONTEIRO, PONTEIRO),
+    kbKeysymToModifiers=(ctypes.c_uint, PONTEIRO, ctypes.c_ulong), kbLockModifiers=(SIM, PONTEIRO, *[ctypes.c_uint] * 3),
+    DefaultRootWindow=(ctypes.c_ulong, PONTEIRO), DefaultDepth=(SIM, PONTEIRO, SIM), DefaultGC=(PONTEIRO, PONTEIRO, SIM),
+    CreatePixmap=(ctypes.c_ulong, PONTEIRO, ctypes.c_ulong, *[ctypes.c_uint] * 3),
+    CopyArea=(SIM, PONTEIRO, ctypes.c_ulong, ctypes.c_ulong, PONTEIRO, SIM, SIM, ctypes.c_uint, ctypes.c_uint, SIM, SIM),
+    SelectInput=(SIM, PONTEIRO, ctypes.c_ulong, ctypes.c_long), Sync=(SIM, PONTEIRO, SIM), Pending=(SIM, PONTEIRO),
+    NextEvent=(SIM, PONTEIRO, PONTEIRO), LookupString=(SIM, PONTEIRO, PONTEIRO, SIM, PONTEIRO, PONTEIRO),
+    SetWindowBackgroundPixmap=(SIM, PONTEIRO, ctypes.c_ulong, ctypes.c_ulong), ClearWindow=(SIM, PONTEIRO, ctypes.c_ulong))
+
+
+def ligar_num_lock(tela):
+    num_lock = X.kbKeysymToModifiers(tela, 0xFF7F)
+    X.kbLockModifiers(tela, 0x100, num_lock, num_lock)  # 0x100 = o teclado principal
+    X.Sync(tela, 0)
+
+
+def teclas_guardadas(tela):
+    """O código de cada tecla apertada antes de a janela existir. Nunca escreva isto em registro nenhum: é a senha."""
+    evento, codigo, texto = (ctypes.c_long * 24)(), ctypes.c_ulong(), ctypes.create_string_buffer(16)
+    X.Sync(tela, 0)
+    while X.Pending(tela):
+        X.NextEvent(tela, evento)
+        partes = ctypes.cast(evento, ctypes.POINTER(SIM))
+        if partes[0] == 2 and not partes[20] & 12:  # 2 = apertou; 12 = junto com Ctrl ou Alt
+            X.LookupString(evento, texto, len(texto), ctypes.byref(codigo), None)
+            yield codigo.value
+
+
+CEDO = None if "--provar" in sys.argv else X.OpenDisplay(None)
+if CEDO:
+    ligar_num_lock(CEDO)
+    X.SelectInput(CEDO, X.DefaultRootWindow(CEDO), 1)  # 1 = quando apertam uma tecla
+    X.Sync(CEDO, 0)
 
 import gi  # noqa: E402
 
@@ -38,7 +89,6 @@ NUMEROS = {getattr(Gdk, "KEY_KP_" + tecla): numero for tecla, numero in (
     ("Begin", "5"), ("Right", "6"), ("Home", "7"), ("Up", "8"), ("Page_Up", "9"))}
 
 # ---------- LightDM ----------
-PONTEIRO, TEXTO, SIM = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int
 
 
 class Elo(ctypes.Structure):
@@ -46,15 +96,6 @@ class Elo(ctypes.Structure):
 
 
 Elo._fields_ = [("dado", PONTEIRO), ("proximo", ctypes.POINTER(Elo)), ("anterior", PONTEIRO)]
-
-
-class Biblioteca:
-    def __init__(self, arquivo, prefixo, **funcoes):
-        abertas = ctypes.CDLL(arquivo)
-        for nome, (volta, *entradas) in funcoes.items():
-            funcao = getattr(abertas, prefixo + nome)
-            funcao.restype, funcao.argtypes = volta, entradas
-            setattr(self, nome, funcao)
 
 
 DM = Biblioteca(
@@ -69,21 +110,6 @@ DM = Biblioteca(
     suspend=(SIM, PONTEIRO), restart=(SIM, PONTEIRO), shutdown=(SIM, PONTEIRO))
 SINAIS = Biblioteca("libgobject-2.0.so.0", "g_signal_",
                     connect_data=(ctypes.c_ulong, PONTEIRO, TEXTO, PONTEIRO, PONTEIRO, PONTEIRO, SIM))
-X = Biblioteca(
-    "libX11.so.6", "X", OpenDisplay=(PONTEIRO, TEXTO), CloseDisplay=(SIM, PONTEIRO), SetErrorHandler=(PONTEIRO, PONTEIRO),
-    kbKeysymToModifiers=(ctypes.c_uint, PONTEIRO, ctypes.c_ulong), kbLockModifiers=(SIM, PONTEIRO, *[ctypes.c_uint] * 3),
-    DefaultRootWindow=(ctypes.c_ulong, PONTEIRO), DefaultDepth=(SIM, PONTEIRO, SIM), DefaultGC=(PONTEIRO, PONTEIRO, SIM),
-    CreatePixmap=(ctypes.c_ulong, PONTEIRO, ctypes.c_ulong, *[ctypes.c_uint] * 3),
-    CopyArea=(SIM, PONTEIRO, ctypes.c_ulong, ctypes.c_ulong, PONTEIRO, SIM, SIM, ctypes.c_uint, ctypes.c_uint, SIM, SIM),
-    SetWindowBackgroundPixmap=(SIM, PONTEIRO, ctypes.c_ulong, ctypes.c_ulong), ClearWindow=(SIM, PONTEIRO, ctypes.c_ulong))
-
-
-def ligar_num_lock():
-    tela = X.OpenDisplay(None)
-    if tela:
-        num_lock = X.kbKeysymToModifiers(tela, Gdk.KEY_Num_Lock)
-        X.kbLockModifiers(tela, 0x100, num_lock, num_lock)  # 0x100 = o teclado principal
-        X.CloseDisplay(tela)
 
 
 def ler_memoria():
@@ -159,6 +185,8 @@ class Tela:
             with contextlib.suppress(OSError):  # sem o xset ela só não apaga
                 subprocess.Popen(["xset", "s", "90", "90", "dpms", "90", "90", "90"], stderr=subprocess.DEVNULL)
         self.autenticar()
+        self.usar_guardadas()
+        GLib.timeout_add(1500, self.registrar, time.monotonic() - INICIO)
 
     # ---------- conversa com o LightDM ----------
     def ligar(self, sinal, acao, *tipos):
@@ -346,6 +374,31 @@ class Tela:
         janela.set_cursor(Gdk.Cursor.new_from_name(self.janela.get_display(), "default"))
         janela.focus(Gdk.CURRENT_TIME)  # aqui não há gerenciador de janelas para fazer isto
 
+    def usar_guardadas(self):
+        if not CEDO:
+            return
+        self.janela.get_display().sync()  # daqui em diante as teclas já chegam na janela
+        letras = []
+        for codigo in teclas_guardadas(CEDO):
+            letra = NUMEROS.get(codigo) or chr(Gdk.keyval_to_unicode(codigo))
+            if codigo == Gdk.KEY_BackSpace:
+                del letras[-1:]
+            elif letra.isprintable() and not letra.isspace():
+                letras.append(letra)
+        ligar_num_lock(CEDO)
+        X.CloseDisplay(CEDO)
+        if letras:
+            self.abrir()
+            for letra in letras:
+                self.escrever(letra)
+
+    def registrar(self, demora):
+        """Para descobrir depois por que não aceitou a senha. Só o estado da tela, nunca o que foi digitado."""
+        numeros = Gdk.Keymap.get_for_display(self.janela.get_display()).get_num_lock_state()
+        print("kit-tela: aberta em %.1f s, teclado nela: %s, num lock: %s" % (
+            demora, *("sim" if x else "não" for x in (self.janela.is_active(), numeros))), file=sys.stderr, flush=True)
+        return False
+
     def passar_hora(self):
         hora, data = time.strftime("%H:%M"), time.strftime("%A, %d de %B")
         if self.hora.get_text() != hora or self.data.get_text() != data:
@@ -519,7 +572,6 @@ def principal():
             pass
     if not Gtk.init_check()[0]:
         sys.exit("Sem tela.")
-    ligar_num_lock()
     for tecla in (Gdk.KEY_i, Gdk.KEY_d):  # tira o atalho das ferramentas de programador do GTK
         Gtk.binding_entry_remove(Gtk.BindingSet.find("GtkWindow"), tecla, Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK)
     ajustes = Gtk.Settings.get_default()

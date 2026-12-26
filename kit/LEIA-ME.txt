@@ -10,7 +10,7 @@ ORDEM
 
 NOME_DELA é o nome de usuário dela no Linux. Rode tudo com a sessão dela aberta.
 Cada um avisa o que falta instalar e aceita --desfazer.
-Para desfazer tudo, vá de trás para a frente: 5, 4, 3, 2, 1.
+Para desfazer tudo, vá de trás para a frente: 5, 4, 3, 2, 1. Antes deles, a tela de ligar, se estiver em uso.
 Nenhum apaga arquivo: o que sai vai para uma pasta de cópia. Nenhum mexe em GRUB, fstab ou BIOS.
 
 O QUE TEM
@@ -21,6 +21,8 @@ tema.py              pinta as janelas dos programas: cópia do tema do Mint com 
 migrar.sh            numa atualização, muda os ajustes que já existiam
 seguranca.py         a página que mostra se está tudo protegido
 atualizar.py         a página Atualizações: procura, confere a assinatura, instala e volta atrás
+abertura.py          a página Tela de ligar: a foto e a frase de quando o notebook liga (só entra se ela pedir)
+ao-passar.py         abre a central quando o mouse para em cima do botão
 chave                a metade pública da chave: só vale o que foi assinado com a outra metade
 versao.json          número e novidades desta versão
 icones/              desenhos do kit
@@ -30,6 +32,13 @@ TELA DE SENHA
 Mostra a hora, e qualquer tecla abre a senha. O teclado numérico já vem ligado e entra sem Enter, no último caractere.
 Para isso ela guarda só quantos caracteres a senha tem, nunca a senha, em /var/lib/lightdm/.kit-tela.json.
 Quem confere a senha é o LightDM, igual antes. Se a tela do kit falhar, o kit-tela abre a comum no lugar, na hora.
+O que for digitado enquanto ela ainda carrega fica guardado só na memória e vai para a senha quando ela aparece.
+
+TELA DE LIGAR
+Foto e frase no lugar da logo. Só entra se a pessoa pedir: central, Cores e aparência, Tela de ligar, com a senha.
+Leva alguns minutos e não pode soltar o cabo. Volta à logo de antes no mesmo lugar, ou com:
+sudo abertura/instalar-abertura.sh --desfazer
+Se um dia não ligar: ligue apertando Esc, Opções avançadas, e escolha o Linux anterior. Nele o kit não mexe.
 
 ONDE FICA DEPOIS DE MONTADO
 ~/.local/share/kit-visual     programa, ícones e a cópia de antes (copia-antes)
@@ -39,6 +48,9 @@ ONDE FICA DEPOIS DE MONTADO
 ~/.config/gtk-3.0/gtk.css     só o trecho entre "kit-visual: inicio" e "kit-visual: fim"
 ~/.themes/Kit-...             tema das janelas na cor escolhida (o kit guarda os quatro últimos)
 /usr/local/lib/kit-tela       a tela de senha
+~/.local/share/kit-abertura   a foto e a frase da tela de ligar, só neste notebook
+/usr/share/plymouth/themes/kit-abertura, /usr/local/lib/kit-abertura e /etc/lightdm/lightdm.conf.d/91-kit-abertura.conf
+                              a tela de ligar, se estiver em uso
 /var/lib/kit-visual           fundo e cor da tela de bloqueio
 /etc/firefox/policies         regras do navegador
 /var/lib/kit-seguranca        como era antes da parte de segurança

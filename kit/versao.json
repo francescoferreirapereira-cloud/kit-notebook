@@ -1,11 +1,12 @@
 {
- "numero": 4,
+ "numero": 5,
  "data": "26/12/2026",
  "novidades": [
-  "Tela de senha igual à do Windows: aperte uma tecla, digite e ela entra sozinha, sem Enter",
-  "Teclado numérico já vem ligado",
-  "Pastas amarelas, e cor separada para a barra, os programas e as pastas",
-  "Tamanho dos ícones numa barrinha com sete pontos",
-  "Ao desligar, dá para escolher Atualizar e desligar"
+  "A central abre sozinha quando o mouse para em cima do botão dela, e fecha quando ele sai",
+  "As miniaturas da dock ficaram maiores",
+  "Na tela de senha, o que você digita enquanto ela carrega não se perde mais",
+  "Toda vez que o notebook liga, ele procura se há versão nova e avisa",
+  "Dá para pôr uma foto e uma frase na hora de ligar: Cores e aparência, Tela de ligar",
+  "Arraste uma janela até a beirada para ela ocupar metade da tela"
  ]
 }

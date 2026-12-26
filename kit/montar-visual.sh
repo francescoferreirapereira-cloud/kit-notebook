@@ -32,7 +32,7 @@ xfconf-query -c xfce4-panel -l >/dev/null 2>&1 || { echo "Rode num terminal aber
 
 if [ "${1:-}" = "--desfazer" ]; then
   [ -e /etc/lightdm/lightdm-gtk-greeter.conf.d/90-kit-visual.conf ] && {
-    echo "Desfaça primeiro a tela de bloqueio: sudo $AQUI/tela-de-bloqueio/instalar-bloqueio.sh --desfazer $EU"; exit 1; }
+    echo "Desfaça primeiro a tela de bloqueio (e a de ligar, se estiver em uso: sudo $AQUI/abertura/instalar-abertura.sh --desfazer): sudo $AQUI/tela-de-bloqueio/instalar-bloqueio.sh --desfazer $EU"; exit 1; }
   [ -d "$COPIA/xfce4" ] || { echo "Não achei a cópia de antes. Nada foi mudado."; exit 1; }
   SAIU="$PASTA/removido-$(date +%Y%m%d-%H%M%S)"; VOLTA="$HOME/.config/xfce4-voltando-$$"; mkdir -p "$SAIU"
   cp -a "$COPIA/xfce4" "$VOLTA" || { echo "Não consegui trazer a cópia de volta. Nada foi mudado; ela continua em $COPIA."; exit 1; }
@@ -40,7 +40,8 @@ if [ "${1:-}" = "--desfazer" ]; then
   parar_painel; pkill -u "$EU" -x xfconfd; sleep 1
   mv -- "$HOME/.config/xfce4" "$SAIU/xfce4" && mv -T -- "$VOLTA" "$HOME/.config/xfce4"; pkill -u "$EU" -x xfconfd
   guardar "$GTK/gtk.css"; [ -f "$COPIA/gtk.css" ] && cp -a "$COPIA/gtk.css" "$GTK/gtk.css"
-  guardar "$SERVICOS/$ID.service"; guardar "$AJUSTES"; guardar "$INICIO/kit-conferir.desktop"
+  guardar "$SERVICOS/$ID.service"; guardar "$AJUSTES"; guardar "$INICIO/kit-conferir.desktop"; guardar "$INICIO/kit-ao-passar.desktop"
+  pkill -u "$EU" -f "$PASTA/ao-passar.py"
   for a in "$ID" kit-powerpoint-online kit-word-online kit-youtube-site kit-lixeira; do guardar "$APPS/$a.desktop"; done
   for a in firefox thunar mintinstall xfce-settings-manager xfce4-screenshooter; do # só os que o kit criou
     grep -qs "^X-Kit-Visual=" "$APPS/$a.desktop" && guardar "$APPS/$a.desktop"; done
@@ -82,7 +83,7 @@ if [ "$AQUI" != "$PASTA/versoes/$N" ]; then # guarda esta versão inteira, para 
   tar -C "$AQUI" --exclude=./fotos --exclude=./PROMPT.txt --exclude=__pycache__ -cf - . | tar -C "$T" -xf - || { echo "Não consegui guardar a versão. Parei aqui."; exit 1; }
   [ -e "$PASTA/versoes/$N" ] && mv -T -- "$PASTA/versoes/$N" "$PASTA/versoes/.velha-$N-$(date +%Y%m%d-%H%M%S)"
   mv -T -- "$T" "$PASTA/versoes/$N"; fi
-for a in icones central-rapida.py posicao.py tema.py seguranca.py atualizar.py chave; do # troca inteiro de uma vez: falta de luz não deixa arquivo pela metade
+for a in icones central-rapida.py posicao.py tema.py seguranca.py atualizar.py ao-passar.py abertura.py chave; do # troca inteiro de uma vez: falta de luz não deixa arquivo pela metade
   [ -d "$AQUI/$a" ] && { cp -r "$AQUI/$a" "$PASTA/"; continue; }
   [ -e "$AQUI/$a" ] && cp "$AQUI/$a" "$PASTA/$a.novo" && mv -f -- "$PASTA/$a.novo" "$PASTA/$a"; done
 [ -z "$ATUALIZAR" ] && [ -e "$AQUI/versao.json" ] && cp "$AQUI/versao.json" "$PASTA/versao.json"
@@ -95,13 +96,21 @@ cat > "$SERVICOS/$ID.service" <<X
 Name=$ID
 Exec=/usr/bin/python3 "$PASTA/central-rapida.py" --gapplication-service
 X
-# quatro minutos depois de entrar, pergunta uma vez se há versão nova: é o que faz o "Atualizar e desligar" aparecer
+# toda vez que ela liga e entra, procura se há versão nova e avisa. Espera dois minutos para não pesar na hora de ligar;
+# sem internet, tenta mais duas vezes e desiste
 cat > "$INICIO/kit-conferir.desktop" <<X
 [Desktop Entry]
 Type=Application
 Name=Procurar versão nova do kit
 NoDisplay=true
-Exec=sh -c "sleep 240; exec nice python3 $PASTA/atualizar.py --conferir --avisar"
+Exec=sh -c "sleep 120; exec nice python3 $PASTA/atualizar.py --conferir --agora --avisar --insistir"
+X
+cat > "$INICIO/kit-ao-passar.desktop" <<X
+[Desktop Entry]
+Type=Application
+Name=Abrir a central com o mouse
+NoDisplay=true
+Exec=/usr/bin/python3 -I $PASTA/ao-passar.py
 X
 icone(){ # desenho do kit, ícones do próprio aplicativo que o Mint já traz (o primeiro que existir, no tamanho grande)
   local n d
@@ -147,6 +156,9 @@ wm use_compositing bool true        # a miniatura foi testada com isto ligado
 wm show_frame_shadow bool false; wm show_popup_shadow bool false; wm show_dock_shadow bool false
 for x in show-home show-filesystem show-trash; do por xfce4-desktop /desktop-icons/file-icons/$x bool false; done
 wm button_layout string "|HMC"; wm title_alignment string left; wm workspace_count int 1
+wm wrap_windows bool false          # arrastar até a beirada encaixa a janela na metade
+# a janela de Salvar abria mais alta que a tela e escondia os botões
+gsettings set org.gtk.Settings.FileChooser window-size "(860, 540)" 2>/dev/null
 
 # ---------- 5. teclas iguais às do Windows ----------
 tecla(){ por xfce4-keyboard-shortcuts "/commands/custom/$1" string "$2"; }
@@ -171,4 +183,7 @@ if [ -n "$ATUALIZAR" ] && [ -f "$AQUI/migrar.sh" ]; then bash "$AQUI/migrar.sh" 
 if [ -n "$ATUALIZAR" ]; then COMO=--atualizar; else COMO=--montar; fi
 python3 "$PASTA/posicao.py" $COMO || { echo "Não consegui montar a barra. Para voltar atrás: $AQUI/montar-visual.sh --desfazer"; exit 1; }
 pgrep -u "$EU" -x xfdesktop >/dev/null && xfdesktop --reload
+pkill -u "$EU" -f "$PASTA/ao-passar.py"
+setsid -f sh -c "sleep 1; exec /usr/bin/python3 -I '$PASTA/ao-passar.py'" >/dev/null 2>&1 </dev/null
+sync # sem bateria, a luz pode acabar a qualquer hora
 echo "Visual montado. Para voltar atrás: $AQUI/montar-visual.sh --desfazer"

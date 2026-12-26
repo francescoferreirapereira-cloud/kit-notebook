@@ -75,6 +75,7 @@ CSS = """/* escrito por posicao.py a cada mudança de posição: não edite aqui
 #docklike-plugin button:hover { background-color: {bloco}; }
 /* cantos redondos na miniatura e no menu */
 .xfce-docklike-window .menu_item { border-radius: 13px; }
+.xfce-docklike-window .menu_item label { font-size: 10px; font-weight: normal; }
 #whiskermenu-window > frame, #whiskermenu-window > stack > frame { border-radius: 18px; }
 /* calendário do relógio */
 calendar { background-color: {painel}; color: {texto}; border-color: {borda}; }
@@ -195,7 +196,7 @@ def itens():
         3: ("clock", {"mode": U(2), "tooltip-format": "", "digital-date-format": "%d/%m/%Y", "digital-date-font": "Sans 9"}),
         5: ("systray", {"icon-size": 18, "square-icons": True}),
         6: ("pulseaudio", {"enable-keyboard-shortcuts": True}),
-        7: ("launcher", {"items": [CENTRAL]}),
+        7: ("launcher", {"items": [CENTRAL], "disable-tooltips": True}),  # o nome tampava a central
         8: ("power-manager-plugin", {}),
         9: ("separator", {"style": U(0)}),
         20: ("docklike", {}),
@@ -231,7 +232,7 @@ def gravar_dock(nucleo, icone, de_fabrica):
         arquivo.load_from_file(caminho, GLib.KeyFileFlags.NONE)
     except GLib.Error:
         pass
-    padrao = {"showPreviews": "true", "previewScale": "0.2", "previewSleep": "3000", "noWindowsListIfSingle": "false",
+    padrao = {"showPreviews": "true", "previewScale": "0.3", "previewSleep": "3000", "noWindowsListIfSingle": "false",
               "indicatorColorFromTheme": "false", "indicatorColor": "rgb(223,232,255)", "inactiveColor": "rgb(223,232,255)",
               "indicatorStyle": "3", "inactiveIndicatorStyle": "3",
               "pinned": "".join(programas(FIXOS_DOCK, ";"))}

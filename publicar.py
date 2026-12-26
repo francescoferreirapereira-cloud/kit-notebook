@@ -22,7 +22,8 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 KIT, PUBLICADO = AQUI + "/kit", AQUI + "/publicado"
 PRECISA = ("montar-visual.sh", "central-rapida.py", "posicao.py", "seguranca.py", "atualizar.py", "chave", "icones/menu.svg",
            "atualizador/kit-sistema", "atualizador/instalar-atualizador.sh", "desempenho/instalar-desempenho.sh",
-           "tela-de-bloqueio/instalar-bloqueio.sh", "tela-de-bloqueio/tela.py", "tela-de-bloqueio/kit-tela", "tema.py", "seguranca/instalar-seguranca.sh", "seguranca/policies.json")
+           "tela-de-bloqueio/instalar-bloqueio.sh", "tela-de-bloqueio/tela.py", "tela-de-bloqueio/kit-tela", "tema.py", "seguranca/instalar-seguranca.sh", "seguranca/policies.json",
+           "ao-passar.py", "abertura.py", "abertura/instalar-abertura.sh", "abertura/ponto.png", "abertura/pintar.sh")
 
 
 def arquivos():
@@ -59,7 +60,7 @@ def empacotar():
     with zipfile.ZipFile(saida, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as pacote:
         for caminho, nome in arquivos():
             parte = zipfile.ZipInfo(nome, (2026, 1, 1, 0, 0, 0))
-            executa = nome.endswith(".sh") or nome in ("atualizador/kit-sistema", "desempenho/modo-cpu", "central-rapida.py", "posicao.py", "atualizar.py")
+            executa = nome.endswith(".sh") or nome in ("atualizador/kit-sistema", "desempenho/modo-cpu", "abertura/pintar.sh", "central-rapida.py", "posicao.py", "atualizar.py")
             parte.external_attr = (0o100755 if executa else 0o100644) << 16
             parte.compress_type = zipfile.ZIP_DEFLATED
             with open(caminho, "rb") as arq:

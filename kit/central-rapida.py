@@ -123,6 +123,9 @@ window.central { background-color: transparent; }
 .central-caixa button.principal:hover { background-color: {destaque2}; }
 .central-caixa button.confirma { background-color: #b3261e; }
 .central-caixa button.confirma:hover { background-color: #c93a31; }
+.central-caixa entry { background-image: none; background-color: {barra}; border: 1px solid {trilho}; border-radius: 12px;
+  color: {texto}; box-shadow: none; min-height: 38px; padding: 0 12px; }
+.central-caixa entry:focus { border-color: {claro}; }
 .central-caixa button.cor { border-radius: 14px; min-height: 52px; border: 3px solid transparent; }
 .central-caixa button.cor:checked { border-color: #ffffff; }
 """
@@ -488,6 +491,7 @@ class Central(Gtk.ApplicationWindow):
         self._espera_som = 0
         self._espera_brilho = 0
         self._mexendo = False
+        self._passou_em = 0  # quando abriu sozinha, com o mouse em cima do botão; 0 = foi aberta por clique
         self.get_style_context().add_class("central")
         self.set_decorated(False)
         self.set_resizable(False)
@@ -499,7 +503,8 @@ class Central(Gtk.ApplicationWindow):
         visual = self.get_screen().get_rgba_visual()
         if visual and self.get_screen().is_composited():
             self.set_visual(visual)
-        self.connect("focus-out-event", lambda *_: self.esconder() and False)
+        self.connect("focus-out-event", lambda *_: self._acabou_de_passar() or self.esconder())
+        self.connect("button-press-event", lambda *_: self._usou())
         self.connect("key-press-event", self._tecla)
         self.connect("delete-event", lambda *_: self.esconder() or True)
 
@@ -547,6 +552,9 @@ class Central(Gtk.ApplicationWindow):
                     lista.pack_start(self.linhas[nome], False, False, 0)
             elif comando:
                 lista.pack_start(self._linha(nome, dica, comando), False, False, 0)
+        extra = carregar_extra("abertura")  # abre pela página de cores
+        if extra:
+            self.extras["abertura"] = extra
         fora.pack_start(lista, False, False, 0)
         normal = Gtk.Box(spacing=8, homogeneous=True)
         for nome, acao in (
@@ -693,6 +701,7 @@ class Central(Gtk.ApplicationWindow):
             ("Foto de fundo", "Escolher", lambda: self._escolher_foto("fundo", "Foto de fundo")),
             ("Foto do bloqueio", "Escolher", lambda: self._escolher_foto("bloqueio", "Foto da tela de bloqueio")),
             ("Foto de perfil", "Aparece no menu e no bloqueio", lambda: self._escolher_foto("perfil", "Foto de perfil")),
+            ("Tela de ligar", "Foto e frase", lambda: self.paginas.set_visible_child_name("abertura")),
             ("Voltar às ondas", "Tira as fotos de fundo", lambda: self.pintar_tudo(
                 ler_ajustes()["cor"], ler_ajustes().get("claro", False), True)),
         ):
@@ -700,6 +709,12 @@ class Central(Gtk.ApplicationWindow):
             fotos.pack_start(linha, False, False, 0)
             if nome == "Foto do bloqueio":
                 linha.set_sensitive(os.access(BLOQUEIO, os.W_OK))
+            if nome == "Tela de ligar":  # confere cada vez que a página abre: a parte do sistema chega depois, com a senha
+                linha.show_all()
+                linha.hide()
+                linha.set_no_show_all(True)
+                if "abertura" in self.extras:
+                    pagina.connect("map", lambda _, linha=linha: linha.set_visible(self.extras["abertura"].da()))
         pagina.pack_start(fotos, False, False, 0)
         pagina.pack_start(self._botao("Voltar", lambda *_: self.paginas.set_visible_child_name("inicio")), False, False, 0)
         self._silencio = False
@@ -824,6 +839,7 @@ class Central(Gtk.ApplicationWindow):
 
     # ---------- abrir e fechar ----------
     def _tecla(self, _, evento):
+        self._usou()
         if evento.keyval == Gdk.KEY_Escape:
             self.esconder()
             return True
@@ -834,7 +850,7 @@ class Central(Gtk.ApplicationWindow):
             self.fechou_em = GLib.get_monotonic_time()
             self.hide()
             if self.velha:  # o kit foi atualizado: a próxima abertura já carrega a versão nova
-                self.get_application().quit()
+                GLib.timeout_add(600, self.get_application().quit)  # dá tempo de abrir o programa em que ela clicou
             else:
                 self.get_application().agendar_saida()
         return False
@@ -842,7 +858,10 @@ class Central(Gtk.ApplicationWindow):
     def alternar(self, saida=None):
         """saida: --reboot ou --halt abre direto na pergunta (é o botão do menu Iniciar)."""
         if self.get_visible() and not saida:
-            self.esconder()
+            if self._acabou_de_passar():
+                self._usou()
+            else:
+                self.esconder()
             return
         # o clique no botão da barra já fecha a janela por perda de foco: não reabrir
         if not saida and GLib.get_monotonic_time() - self.fechou_em < 350000:
@@ -859,6 +878,41 @@ class Central(Gtk.ApplicationWindow):
         if not saida:
             self.wifi.grab_focus()
         self.ler_tudo()
+
+    # ---------- abrir com o mouse em cima do botão (quem percebe o mouse é o ao-passar.py) ----------
+    def passar(self):
+        if self.get_visible() or self.segurar:
+            return
+        self.fechou_em = 0
+        self.alternar()
+        self._passou_em, fora = GLib.get_monotonic_time(), {"desde": 0}
+
+        def ficar_de_olho():
+            """Fecha quando o mouse vai embora. Se ela clicar ou digitar, passa a fechar do jeito normal."""
+            if not self._passou_em or not self.get_visible():
+                self._passou_em = 0
+                return False
+            _, x, y = Gdk.Display.get_default().get_default_seat().get_pointer().get_position()
+            (jx, jy), (_, alt) = self.get_position(), self.get_size()
+            if self.segurar or jx - 25 <= x and jy - 60 <= y <= jy + alt + 60:
+                fora["desde"] = 0
+                return True
+            agora = GLib.get_monotonic_time()
+            fora["desde"] = fora["desde"] or agora
+            if agora - fora["desde"] > 600000:
+                self._passou_em = 0
+                self.esconder()
+            return bool(self._passou_em)
+
+        GLib.timeout_add(120, ficar_de_olho)
+
+    def _acabou_de_passar(self):
+        """Quem ia clicar no botão e viu a central abrir antes do clique não quer que ela feche."""
+        return bool(self._passou_em) and GLib.get_monotonic_time() - self._passou_em < 1500000
+
+    def _usou(self):
+        self._passou_em = 0
+        return False
 
     def posicionar(self):
         """No canto do botão: logo abaixo da barra ou, com a barra embaixo, logo acima dela."""
@@ -1017,17 +1071,23 @@ class App(Gtk.Application):
             acao = Gio.SimpleAction.new(nome, None)
             acao.connect("activate", lambda _, __, saida: self.do_activate(saida), {"reiniciar": "--reboot", "desligar": "--halt"}[nome])
             self.add_action(acao)
+        acao = Gio.SimpleAction.new("passar", None)
+        acao.connect("activate", lambda *_: self.do_activate(passar=True))
+        self.add_action(acao)
 
     def usar_paleta(self, cor):
         self.estilo.load_from_data(pintar(CSS, paleta(cor)).encode())
 
-    def do_activate(self, saida=None):
+    def do_activate(self, saida=None, passar=False):
         if self._saida:
             GLib.source_remove(self._saida)
             self._saida = 0
         if not self.janela:
             self.janela = Central(self)
-        self.janela.alternar(saida)
+        if passar:
+            self.janela.passar()
+        else:
+            self.janela.alternar(saida)
 
     def agendar_saida(self):
         if not self._saida:
@@ -1042,7 +1102,7 @@ def provar():
         Gtk.CssProvider().load_from_data(pintar(CSS, paleta(cor)).encode())
     janela = Central(aplicativo)
     ao_lado = os.path.dirname(os.path.abspath(__file__))
-    faltou = [nome for nome in ("posicao", "seguranca", "atualizar")
+    faltou = [nome for nome in ("posicao", "seguranca", "atualizar", "abertura")
               if os.path.exists("%s/%s.py" % (ao_lado, nome)) and nome not in janela.extras] + janela.falhas
     if faltou:
         print("Não abriu: " + ", ".join(faltou))

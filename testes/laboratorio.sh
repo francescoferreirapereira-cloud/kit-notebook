@@ -18,7 +18,7 @@ if [ ! -e "$R/pronto" ]; then
     xfce4-session xfce4-panel xfwm4 xfdesktop4 xfce4-settings xfconf thunar mousepad xfce4-terminal xfce4-docklike-plugin \
     xfce4-whiskermenu-plugin xfce4-pulseaudio-plugin xfce4-power-manager xfce4-power-manager-plugins xfce4-screenshooter \
     xfce4-taskmanager xfce4-notifyd xsct pulseaudio-utils python3-gi gir1.2-gtk-3.0 librsvg2-common yaru-theme-icon \
-    adwaita-icon-theme fonts-ubuntu xdg-user-dirs xdg-utils openssh-client pkexec polkitd sudo procps lightdm lightdm-gtk-greeter light-locker network-manager'
+    adwaita-icon-theme fonts-ubuntu xdg-user-dirs xdg-utils openssh-client pkexec polkitd sudo procps lightdm lightdm-gtk-greeter light-locker network-manager libglib2.0-bin'
   sed -i 's/^# *pt_BR.UTF-8/pt_BR.UTF-8/' "$R/etc/locale.gen"; chroot "$R" locale-gen >/dev/null
   chroot "$R" useradd -m -u 1097 -s /bin/bash -c Maria maria
   touch "$R/pronto"

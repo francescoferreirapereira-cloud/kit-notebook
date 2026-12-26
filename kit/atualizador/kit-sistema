@@ -2,6 +2,7 @@
 """Parte do sistema das atualizações do kit. A central chama com pkexec, depois da senha.
 
   kit-sistema PASTA_DO_PACOTE        confere a assinatura e instala as partes do sistema que mudaram
+  kit-sistema --abertura PASTA_DO_PACOTE IMAGEM  põe a imagem que aparece ao ligar; IMAGEM = tirar volta a do Mint
   kit-sistema --anotar PASTA_DO_KIT  anota o que já está instalado (usado pelo instalar-atualizador.sh)
 
 Roda como administrador, então não confia na pasta da pessoa: lê o pacote uma vez só, confere a assinatura com a
@@ -28,6 +29,7 @@ PARTES = {
     "desempenho": ("/etc/tmpfiles.d/kit-zswap.conf", "instalar-desempenho.sh", (0,)),
     "tela-de-bloqueio": ("/etc/lightdm/lightdm-gtk-greeter.conf.d/90-kit-visual.conf", "instalar-bloqueio.sh", (0,)),
     "seguranca": ("/var/lib/kit-seguranca/estado", "instalar-seguranca.sh", (0, 2)),  # 2 = terminou com aviso
+    "abertura": ("/usr/share/plymouth/themes/kit-abertura/abertura.png", "instalar-abertura.sh", (0,)),  # só se ela escolher
 }
 
 
@@ -100,6 +102,31 @@ def abrir(origem, destino):
     return versao
 
 
+def abertura(origem, imagem, dona, copia, ambiente):
+    """A pessoa pediu, na central, para pôr (ou tirar) a foto e a frase de quando o notebook liga."""
+    abrir(origem, copia)
+    instalador = os.path.join(copia, "abertura", "instalar-abertura.sh")
+    if imagem == "tirar":
+        pedido = ["--desfazer"]
+    else:  # lê com as permissões dela, para não servir de atalho para arquivo que só o administrador vê
+        dados = subprocess.run(["/usr/sbin/runuser", "-u", dona, "--", "/usr/bin/head", "-c", str(LIMITE + 1), "--", imagem],
+                               capture_output=True).stdout
+        lado = [int.from_bytes(dados[n:n + 4], "big") for n in (16, 20)]
+        if not dados.startswith(b"\x89PNG\r\n\x1a\n") or len(dados) > LIMITE or not all(200 <= n <= 4096 for n in lado):
+            parar("A imagem não serve. Não mudei nada.")
+        with open(os.path.join(copia, "abertura.png"), "wb") as arq:
+            arq.write(dados)
+        pedido = [dona, os.path.join(copia, "abertura.png")]
+    if subprocess.run(["/bin/bash", instalador, *pedido], cwd="/", env=ambiente, stdin=subprocess.DEVNULL).returncode:
+        return 1
+    agora = feito()
+    agora.pop("abertura", None)
+    if imagem != "tirar":
+        agora["abertura"] = marca_da_pasta(os.path.join(copia, "abertura"))
+    anotar(agora)
+    return 0
+
+
 def principal():
     if os.getuid() != 0 or len(sys.argv) < 2:
         parar(__doc__)
@@ -121,6 +148,8 @@ def principal():
     falhas = []
     with tempfile.TemporaryDirectory(dir=BASE) as copia:
         os.chmod(copia, 0o755)
+        if sys.argv[1] == "--abertura" and len(sys.argv) == 4:
+            return abertura(sys.argv[2], sys.argv[3], dona, copia, ambiente)
         versao = abrir(sys.argv[1], copia)
         for parte, (sinal, instalador, certos) in PARTES.items():
             nova = os.path.join(copia, parte)
@@ -131,6 +160,7 @@ def principal():
                                       stdin=subprocess.DEVNULL).returncode
             if resposta in certos:
                 anotar(dict(feito(), **{parte: marca_da_pasta(nova)}))
+                os.sync()  # sem bateria, a luz pode acabar a qualquer hora
             else:
                 falhas.append(parte)
     if falhas:
