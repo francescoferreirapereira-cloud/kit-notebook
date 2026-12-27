@@ -49,12 +49,12 @@ FIM2
 }
 repetidas(){ x 'xfconf-query -c xfce4-keyboard-shortcuts -lv' | awk '/^\/xfwm4\/custom\// && $2 ~ /^(tile_left|tile_right|maximize_window|hide_window|show_desktop)_key$/ {print $2}' | sort | uniq -d | tr '\n' ' '; }
 
-echo "A versão $DE, como está no notebook"; pessoa_nova "$P"; x '~/Downloads/kit-notebook/montar-visual.sh' | tail -1; sleep 9; estado; inteiro "0 antes" "$DE"; espera "tem teclas repetidas, como lá" 5 "$(repetidas | wc -w)"
+echo "A versão $DE, como está no notebook"; pessoa_nova "$P"; x '~/Downloads/kit-notebook/montar-visual.sh' | tail -1; sleep 9; estado; inteiro "0 antes" "$DE"; [ "$DE" -ge 6 ] || espera "tem teclas repetidas, como lá" 5 "$(repetidas | wc -w)"
 publica $NOVA
 echo "Sem internet"; desligar_servidor; espera "diz que não deu" 4 "$(instala)"; inteiro "1 sem internet" "$DE"; ligar_servidor
 echo "Ida, com tudo aberto"; x 'setsid -f mousepad >/dev/null 2>&1; setsid -f thunar ~ >/dev/null 2>&1; setsid -f xfce4-settings-manager >/dev/null 2>&1; gapplication launch br.kit.CentralRapida'; sleep 4
 espera "atualiza" 0 "$(instala)"; inteiro "2 ida" $NOVA; espera "os programas dela continuam abertos" 2 "$(x 'wmctrl -lx' | grep -ciE 'mousepad|thunar\.')"; x 'pkill mousepad; thunar --quit; wmctrl -c Configurações'
-espera "sem teclas repetidas" "" "$(repetidas)"; teclas "2 ida"
+[ "$DE" -ge 6 ] || espera "sem teclas repetidas" "" "$(repetidas)"; teclas "2 ida" # quem já estava na 6 fica com o que mudou depois dela
 echo "Volta"; espera "volta" 0 "$(volta)"; inteiro "3 volta" "$DE"; teclas "3 volta"
 echo "Ida outra vez"; espera "atualiza" 0 "$(instala)"; inteiro "4 ida outra vez" $NOVA; teclas "4 ida outra vez"
 "$LAB/entrar.sh"; sleep 6; inteiro "5 desligou e ligou" $NOVA; teclas "5 desligou e ligou"

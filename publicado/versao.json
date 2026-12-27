@@ -1,14 +1,15 @@
 {
- "numero": 6,
- "data": "26/12/2026",
+ "numero": 7,
+ "data": "27/12/2026",
  "novidades": [
-  "Configurações novas: tudo num lugar só, com busca",
-  "Trocar a senha ficou fácil: Configurações, Segurança",
-  "YouTube, Word e PowerPoint voltam para a aba que já está aberta",
-  "Barrinha nova para o volume e o brilho",
-  "O X fecha a janela sem os programas do lado entrarem na frente",
+  "Liga mais rápido: ele aprende em duas vezes e melhora na terceira",
+  "O Firefox abre mais rápido na primeira vez do dia",
+  "Programa travou? Ctrl + Alt + Del mostra o que dá para fechar",
+  "Volume separado para cada programa: Configurações, Som",
+  "Botão direito na área de trabalho troca o papel de parede",
+  "Sumiu um pedaço da barra? Configurações, Barra e dock, Arrumar",
   "No fim ele pede a sua senha uma vez. É normal"
  ],
- "arquivo": "kit-6.zip",
- "sha256": "4945577351e48f457eeca6a5c78c27536fb4a08fe3ceba7f8ff3f747191e11eb"
+ "arquivo": "kit-7.zip",
+ "sha256": "cd73fac2ff36a708662dcd712376c0c96bb87f765505f5680419950ee0fd0d3b"
 }
