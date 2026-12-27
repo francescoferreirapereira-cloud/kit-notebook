@@ -19,4 +19,24 @@ if [ "$1" -lt 5 ]; then
   pkill -u "$(id -u)" -f '/\.local/bin/central-ao-passar'
   xfconf-query -c xfwm4 -p /general/wrap_windows -n -t bool -s false # arrastar a janela até a beirada encaixa ela na metade
 fi
+if [ "$1" -lt 6 ]; then
+  K="$HOME/.local/share/kit-visual"; PRINT="/usr/bin/python3 -I $K/tirar-print.py"
+  # a tecla Windows agora é do ao-passar.py: nos atalhos do Xfce ela segurava o teclado, e Windows + seta não funcionava
+  chave=/commands/custom/Super_L
+  [ "$(xfconf-query -c xfce4-keyboard-shortcuts -p "$chave" 2>/dev/null)" = "xfce4-popup-whiskermenu" ] && xfconf-query -c xfce4-keyboard-shortcuts -p "$chave" -r
+  tecla(){ # tecla, comando novo, comandos de fábrica do Mint ou do kit. Se for outro, foi ela que escolheu: fica
+    local onde="/commands/custom/$1" novo="$2" tem v; tem="$(xfconf-query -c xfce4-keyboard-shortcuts -p "$onde" 2>/dev/null)"; shift 2
+    for v; do [ "$tem" = "$v" ] && xfconf-query -c xfce4-keyboard-shortcuts -p "$onde" -s "$novo"; done; }
+  tecla "<Super>i" "/usr/bin/python3 $K/configuracoes.py" xfce4-settings-manager # a janela nova
+  tecla Print "$PRINT -f" xfce4-screenshooter # eram duas janelas até guardar. Agora copia, guarda e avisa
+  tecla "<Alt>Print" "$PRINT -w" "xfce4-screenshooter -w"; tecla "<Shift>Print" "$PRINT -r" "xfce4-screenshooter -r"
+  tecla "<Shift><Super>s" "$PRINT -r" "xfce4-screenshooter -r -c" "xfce4-screenshooter -r"
+  # teclado numérico: um toque sem querer no Num Lock antes de desligar deixava os números desligados na vez seguinte
+  [ "$(xfconf-query -c keyboards -p /Default/RestoreNumlock 2>/dev/null)" = true ] && xfconf-query -c keyboards -p /Default/RestoreNumlock -s false
+  # menu: nomes das categorias à esquerda, e sem o Suspender, que se confundia com a Luz noturna. Só o que ainda era do kit
+  for par in show-command-suspend:true position-categories-horizontal:true position-categories-alternate:false category-show-name:false menu-width:600; do
+    chave="/plugins/plugin-1/${par%:*}"
+    [ "$(xfconf-query -c xfce4-panel -p "$chave" 2>/dev/null)" = "${par#*:}" ] && xfconf-query -c xfce4-panel -p "$chave" -r
+  done
+fi
 exit 0

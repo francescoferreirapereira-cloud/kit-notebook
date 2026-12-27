@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Central rápida: painel de ajustes para o Linux Mint Xfce (GTK 3).
+"""Central rápida: o painel de ajustes do dia a dia para o Linux Mint Xfce (GTK 3).
 
 Abre pelo botão da barra:  gapplication launch br.kit.CentralRapida
 O D-Bus liga o programa só quando ele é chamado. Depois de alguns minutos
 fechado, ele sai sozinho da memória. Não acessa a internet e não usa root.
+Todos os outros ajustes moram na janela de Configurações (configuracoes.py), que usa as funções daqui.
 
 Também cuida das cores (barra, dock, janelas, pastas, fundo e tela de bloqueio):
   central-rapida.py --cor "#2b69d9" [--claro] [--fundo] [--programas VARIANTE] [--pastas VARIANTE]
@@ -32,6 +33,8 @@ APP_ID = "br.kit.CentralRapida"
 LARGURA = 360
 MINUTOS_NA_MEMORIA = 10
 MODO_CPU = "/usr/local/sbin/modo-cpu"  # criado na parte de desempenho; opcional
+NOITE, DIA = "4200", "6500"  # cor da tela com e sem a luz noturna
+AO_LADO = os.path.dirname(os.path.abspath(__file__))
 
 PASTA = os.path.expanduser("~/.local/share/kit-visual")
 AJUSTES = os.path.expanduser("~/.config/kit-visual.json")
@@ -63,21 +66,29 @@ def para_hex(rgb):
     return "#%02x%02x%02x" % tuple(round(255 * max(0, min(1, c))) for c in rgb)
 
 
-def paleta(cor):
-    """Monta todos os tons a partir de uma cor, sempre com letra branca legível."""
+def paleta(cor, claras=False):
+    """Monta todos os tons a partir de uma cor, sempre com letra legível. claras: para a janela de Configurações quando
+    as janelas são claras; a barra, o menu e a central são sempre escuros."""
     rgb = [int(cor[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     matiz, luz, forca = colorsys.rgb_to_hls(*rgb)
+    luz = max(luz, 0.30)
     while 1.05 / (claridade(colorsys.hls_to_rgb(matiz, luz, forca)) + 0.05) < 4.6 and luz > 0.05:
         luz -= 0.01
-    luz = max(luz, 0.30)
     fator = min(1.0, forca / 0.55)
 
     def tom(l, f):
         return para_hex(colorsys.hls_to_rgb(matiz, l, f * fator))
 
+    destaque, destaque2 = (para_hex(colorsys.hls_to_rgb(matiz, luz - menos, forca)) for menos in (0, 0.05))
+    if claras:
+        return {
+            "destaque": destaque, "destaque2": destaque2, "claro": destaque,
+            "barra": tom(0.915, 0.45), "ceu": tom(0.965, 0.50), "painel": "#ffffff", "controle": "#ffffff",
+            "passou": tom(0.885, 0.45), "bloco": tom(0.86, 0.42), "bloco2": tom(0.89, 0.40), "borda": tom(0.80, 0.35),
+            "trilho": tom(0.74, 0.25), "texto": "#1a2233", "texto2": tom(0.32, 0.22),
+        }
     return {
-        "destaque": para_hex(colorsys.hls_to_rgb(matiz, luz, forca)),
-        "destaque2": para_hex(colorsys.hls_to_rgb(matiz, min(luz + 0.06, 0.62), forca)),
+        "destaque": destaque, "destaque2": destaque2,
         "barra": tom(0.116, 0.63), "painel": tom(0.165, 0.50), "controle": tom(0.216, 0.49),
         "passou": tom(0.243, 0.45), "bloco": tom(0.267, 0.456), "bloco2": tom(0.32, 0.44),
         "borda": tom(0.33, 0.43), "trilho": tom(0.367, 0.37), "claro": tom(0.71, 0.95),
@@ -93,25 +104,25 @@ window.central { background-color: transparent; }
   padding: 16px; color: {texto}; font-size: 14px; }
 .central-caixa label { color: {texto}; text-shadow: none; }
 .central-caixa button { background-image: none; background-color: transparent; border: none;
-  box-shadow: none; text-shadow: none; outline-offset: -3px; outline-color: {claro}; padding: 0; min-height: 0; min-width: 0; }
+  box-shadow: none; text-shadow: none; padding: 0; min-height: 0; min-width: 0;
+  outline-color: {claro}; outline-style: solid; outline-width: 2px; outline-offset: -2px; -gtk-outline-radius: 13px; }
+.central-caixa button:disabled { opacity: .45; }
+.central-caixa scrolledwindow, .central-caixa viewport { background-color: transparent; border: none; }
 .central-caixa button.bloco { background-color: {bloco}; border-radius: 14px; padding: 12px 14px; }
 .central-caixa button.bloco:hover { background-color: {bloco2}; }
-.central-caixa button.bloco:checked { background-color: {destaque}; }
+.central-caixa button.bloco:checked { background-color: {destaque}; outline-color: {texto}; }
 .central-caixa button.bloco:checked:hover { background-color: {destaque2}; }
-.central-caixa button.bloco:disabled { opacity: .55; }
 .central-caixa .nome { font-weight: 600; }
 .central-caixa .titulo { font-weight: 600; font-size: 16px; }
 .central-caixa .estado { font-size: 12px; }
 .central-caixa .controles { background-color: {controle}; border-radius: 14px; padding: 12px 14px; }
 .central-caixa scale { padding: 6px 2px; }
 .central-caixa scale trough { background-image: none; background-color: {trilho}; border: none;
-  border-radius: 4px; min-height: 6px; box-shadow: none; }
+  border-radius: 4px; min-height: 6px; box-shadow: none;
+  outline-color: {texto}; outline-style: solid; outline-width: 2px; outline-offset: 6px; -gtk-outline-radius: 9px; }
 .central-caixa scale highlight { background-image: none; background-color: {claro}; border: none; border-radius: 4px; }
 .central-caixa scale slider { background-image: none; background-color: {claro}; border: none; box-shadow: none;
   min-width: 16px; min-height: 16px; margin: -5px; border-radius: 9px; }
-.central-caixa scale.pontinhos { padding: 6px 14px 0 14px; }
-.central-caixa scale.pontinhos marks { margin-top: 8px; color: {texto2}; font-size: 12px; }
-.central-caixa scale.pontinhos indicator { min-width: 6px; min-height: 6px; border-radius: 3px; background-color: {claro}; color: transparent; margin-bottom: 4px; }
 .central-caixa button.linha { border-radius: 10px; padding: 0 10px; min-height: 42px; }
 .central-caixa button.linha:hover { background-color: {passou}; }
 .central-caixa .dica { font-size: 12px; color: {texto2}; }
@@ -119,18 +130,13 @@ window.central { background-color: transparent; }
 .central-caixa button.energia { background-color: {controle}; border-radius: 12px; min-height: 44px; }
 .central-caixa button.energia label { font-size: 13px; }
 .central-caixa button.energia:hover { background-color: {bloco2}; }
-.central-caixa button.energia:checked, .central-caixa button.principal { background-color: {destaque}; }
+.central-caixa button.principal { background-color: {destaque}; outline-color: {texto}; }
 .central-caixa button.principal:hover { background-color: {destaque2}; }
-.central-caixa button.confirma { background-color: #b3261e; }
+.central-caixa button.confirma { background-color: #b3261e; outline-color: {texto}; }
 .central-caixa button.confirma:hover { background-color: #c93a31; }
-.central-caixa entry { background-image: none; background-color: {barra}; border: 1px solid {trilho}; border-radius: 12px;
-  color: {texto}; box-shadow: none; min-height: 38px; padding: 0 12px; }
-.central-caixa entry:focus { border-color: {claro}; }
-.central-caixa button.cor { border-radius: 14px; min-height: 52px; border: 3px solid transparent; }
-.central-caixa button.cor:checked { border-color: #ffffff; }
 """
 
-# barra, dock, janelinhas e menu do Xfce, na mesma paleta
+# barra, dock, janelinhas, menu e avisos do Xfce, na mesma paleta
 CSS_XFCE = """
 .xfce4-panel.background { background-image: none; border: none; color: {texto}; }
 .xfce4-panel button, .xfce4-panel label { color: {texto}; text-shadow: none; }
@@ -160,12 +166,26 @@ CSS_XFCE = """
 #whiskermenu-window .launchers:hover, #whiskermenu-window .launchers.cell:hover { background-color: {passou}; border-radius: 12px; }
 #whiskermenu-window .launchers:selected, #whiskermenu-window .launchers.cell:selected { background-color: {bloco}; color: #ffffff; border-radius: 12px; }
 #whiskermenu-window .categories { margin: 0 8px; }
+/* "Não foram encontradas aplicações" vinha numa faixa laranja, com cara de erro */
+#whiskermenu-window infobar, #whiskermenu-window infobar > revealer > box { background-color: transparent; background-image: none; border: none; box-shadow: none; }
+#whiskermenu-window infobar label { color: {texto2}; }
 #whiskermenu-window button { background-image: none; background-color: transparent; border: none; box-shadow: none; color: {texto};
   border-radius: 12px; padding: 7px 10px; }
 #whiskermenu-window button:hover { background-color: {passou}; }
 #whiskermenu-window button:checked { background-color: {bloco}; }
 #whiskermenu-window .title-area { background-color: {barra}; border-radius: 0 0 17px 17px; padding: 10px 14px; margin-top: 6px; }
-#whiskermenu-window .title-area button { min-width: 24px; min-height: 24px; }
+/* os botões do rodapé usam os desenhos de icones/menu, que têm o mesmo nome dos do Xfce com -symbolic no fim */
+#whiskermenu-window .title-area button { min-width: 30px; min-height: 30px; padding: 5px 7px; }
+#whiskermenu-window .commands-area image { -gtk-icon-style: symbolic; }
+/* os avisos e a barrinha do volume e do brilho. O desenho vem sempre com 48 pixels: aqui ele encolhe junto com a caixa */
+#XfceNotifyWindow { background-image: none; background-color: {barra}; border: 1px solid {borda}; border-radius: 20px; color: {texto}; }
+#XfceNotifyWindow label { color: {texto}; }
+#XfceNotifyWindow label#summary { font-weight: 600; }
+#XfceNotifyWindow image { -gtk-icon-transform: scale(.58); margin: -10px; }
+#XfceNotifyWindow button { background-image: none; background-color: {bloco}; border: none; border-radius: 9px; box-shadow: none; padding: 5px 14px; }
+#XfceNotifyWindow button:hover { background-color: {borda}; }
+#XfceNotifyWindow progressbar trough { background-image: none; background-color: {trilho}; border: none; border-radius: 4px; min-height: 6px; }
+#XfceNotifyWindow progressbar progress { background-image: none; background-color: {claro}; border: none; border-radius: 4px; min-height: 6px; }
 """
 
 FUNDO_SVG = (
@@ -177,8 +197,18 @@ FUNDO_SVG = (
 )
 
 
+def letras():
+    """Quantas vezes maiores que o normal estão as letras. O que está escrito em px não acompanha o ajuste sozinho."""
+    ajustes = Gtk.Settings.get_default()
+    pontos = ajustes.get_property("gtk-xft-dpi") / 1024 if ajustes else 0
+    return min(1.5, max(1, pontos / 96))
+
+
 def pintar(modelo, tons):
+    maior = letras()
+    modelo = re.sub(r"font-size: (\d+)px", lambda m: "font-size: %dpx" % round(int(m.group(1)) * maior), modelo)
     return re.sub(r"\{(\w+)\}", lambda m: str(tons[m.group(1)]) if m.group(1) in tons else m.group(0), modelo)
+
 
 ICONES = {
     "wifi": "M3 9C8 4 16 4 21 9M6.5 13C10 10 14 10 17.5 13M12 18H12.01",
@@ -198,16 +228,16 @@ def desenho(nome, escala=1):
     return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_stream(fluxo, None))
 
 
-def rodar(comando, retorno=None):
-    """Roda um comando sem travar a janela. retorno(ok, texto)."""
+def rodar(comando, retorno=None, entrada=None):
+    """Roda um comando sem travar a janela. retorno(ok, texto). entrada: o que o comando vai perguntar, como uma senha,
+    que assim não aparece na lista de programas abertos."""
     if not shutil.which(comando[0]):
         if retorno:
             retorno(False, "")
         return
-    lancador = Gio.SubprocessLauncher.new(
-        Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE
-    )
-    lancador.setenv("LC_ALL", "C", True)
+    lancador = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE
+                                          | (Gio.SubprocessFlags.NONE if entrada is None else Gio.SubprocessFlags.STDIN_PIPE))
+    lancador.setenv("LC_ALL", "C.UTF-8", True)  # em inglês para ler a resposta, mas com acento nos nomes
     try:
         processo = lancador.spawnv(comando)
     except GLib.Error:
@@ -224,7 +254,7 @@ def rodar(comando, retorno=None):
         if retorno:
             retorno(bom, (saida or "").strip())
 
-    processo.communicate_utf8_async(None, None, fim)
+    processo.communicate_utf8_async(entrada, None, fim)
 
 
 def abrir(comando):
@@ -323,8 +353,11 @@ def aplicar_cor(cor, claro=False, forcar_fundo=False, largura=1366, altura=768, 
             extra = arq.read()
     except OSError:
         pass
-    gravar(PASTA + "/bandeja.svg", pintar(BANDEJA_SVG, tons))
+    gravar(PASTA + "/icones/bandeja.svg", pintar(BANDEJA_SVG, tons))
     gravar(GTK_CSS, atual + marca[0] + pintar(CSS_XFCE + extra, tons) + marca[1] + "\n")
+    with contextlib.suppress(GLib.Error):  # quem mostra os avisos só lê o gtk.css ao abrir: sai, e o próximo aviso chama de novo
+        Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+            "org.xfce.Notifyd", "/org/xfce/Notifyd", "org.xfce.Notifyd", "Quit", None, None, Gio.DBusCallFlags.NO_AUTO_START, 3000, None)
     # a barra muda de cor na hora; a dock é pintada pelo gtk.css
     barra = [str(int(tons["barra"][i:i + 2], 16) / 255) for i in (1, 3, 5)] + ["0" if barra_sem_fundo(ler_ajustes()) else "1"]
     for n in (1, 3, 4):  # a barra é feita de três painéis encostados (veja posicao.py)
@@ -367,8 +400,12 @@ def aplicar_cor(cor, claro=False, forcar_fundo=False, largura=1366, altura=768, 
                 for n in ("destaque", "destaque2", "painel", "borda", "texto", "texto2", "barra", "bloco")))
         except OSError:
             pass
+    mudou = bool(ajustes["claro"]) != bool(claro)
     ajustes.update(cor=cor.lower(), claro=bool(claro))
     gravar(AJUSTES, json.dumps(ajustes))
+    # 5. os desenhos do LibreOffice não acompanham as janelas sozinhos. Com ele aberto, fica para a próxima vez que ela entrar
+    if mudou and os.path.exists(PASTA + "/escritorio.py") and subprocess.run([sys.executable, "-I", PASTA + "/escritorio.py"]).returncode:
+        gravar(PASTA + "/falta-escritorio", "")
 
 
 def fundos():
@@ -412,11 +449,7 @@ def usar_foto(destino, origem):
         foto = ajustar_foto(origem, 256, 256)
         rosto = os.path.expanduser("~/.face")
         gravar(rosto, foto.save_to_bufferv("png", [], [])[1])
-        # o sistema deixa cada pessoa trocar a própria foto, sem senha de administrador
-        Gio.bus_get_sync(Gio.BusType.SYSTEM, None).call_sync(
-            "org.freedesktop.Accounts", "/org/freedesktop/Accounts/User%d" % os.getuid(),
-            "org.freedesktop.Accounts.User", "SetIconFile", GLib.Variant("(s)", (rosto,)),
-            None, Gio.DBusCallFlags.NONE, 5000, None)
+        conta("SetIconFile", rosto)
         return
     foto = ajustar_foto(origem, *tamanho_da_tela())
     ajustes = ler_ajustes()
@@ -432,6 +465,123 @@ def usar_foto(destino, origem):
             if velha != novo:
                 os.remove(velha)
     gravar(AJUSTES, json.dumps(ajustes))
+
+
+def tirar_perfil():
+    """A foto vai para a pasta de removidos e o sistema volta a mostrar o desenho dele."""
+    rosto = os.path.expanduser("~/.face")
+    if os.path.exists(rosto):
+        os.makedirs(PASTA + "/guardado", exist_ok=True)
+        shutil.move(rosto, PASTA + "/guardado/foto-de-perfil.png")
+    conta("SetIconFile", "")
+
+
+def conta(metodo, valor):
+    """O sistema deixa cada pessoa trocar a própria foto, sem senha de administrador. Se ele não responder, vale o ~/.face."""
+    with contextlib.suppress(GLib.Error):
+        Gio.bus_get_sync(Gio.BusType.SYSTEM, None).call_sync(
+            "org.freedesktop.Accounts", "/org/freedesktop/Accounts/User%d" % os.getuid(), "org.freedesktop.Accounts.User",
+            metodo, GLib.Variant("(s)", (valor,)), None, Gio.DBusCallFlags.NONE, 5000, None)
+
+
+def escolher_foto(janela, titulo):
+    """A janela de escolher foto, com a foto do lado. Devolve o caminho, ou None se ela desistiu."""
+    caixa = Gtk.FileChooserDialog(title=titulo, transient_for=janela, modal=True, action=Gtk.FileChooserAction.OPEN)
+    caixa.add_buttons("Cancelar", Gtk.ResponseType.CANCEL, "Usar esta foto", Gtk.ResponseType.OK)
+    caixa.set_default_response(Gtk.ResponseType.OK)
+    # o GTK abre esta janela mais alta que a tela do notebook: encolhe e centraliza
+    limite = Gdk.Geometry()
+    limite.min_width, limite.min_height, limite.max_width, limite.max_height = 560, 380, 900, 560
+    caixa.set_geometry_hints(None, limite, Gdk.WindowHints.MIN_SIZE | Gdk.WindowHints.MAX_SIZE)
+    filtro = Gtk.FileFilter()
+    filtro.set_name("Fotos")
+    filtro.add_pixbuf_formats()
+    caixa.add_filter(filtro)
+    imagens = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+    if imagens and os.path.isdir(imagens):
+        caixa.set_current_folder(imagens)
+    amostra = Gtk.Image()
+    caixa.set_preview_widget(amostra)
+
+    def mostrar(_):
+        try:
+            foto = GdkPixbuf.Pixbuf.new_from_file_at_scale(caixa.get_preview_filename() or "", 240, 240, True)
+            amostra.set_from_pixbuf(foto.apply_embedded_orientation() or foto)
+            caixa.set_preview_widget_active(True)
+        except GLib.Error:
+            caixa.set_preview_widget_active(False)
+
+    caixa.connect("update-preview", mostrar)
+    escolhida = caixa.get_filename() if caixa.run() == Gtk.ResponseType.OK else None
+    caixa.destroy()
+    return escolhida
+
+
+def trocar_foto(janela, destino, titulo):
+    """destino: fundo, bloqueio ou perfil. Diz se trocou."""
+    escolhida = escolher_foto(janela, titulo)
+    if not escolhida:
+        return False
+    try:
+        usar_foto(destino, escolhida)
+        return True
+    except (GLib.Error, OSError):
+        aviso = Gtk.MessageDialog(transient_for=janela, modal=True, message_type=Gtk.MessageType.WARNING,
+                                  buttons=Gtk.ButtonsType.OK, text="Não consegui usar essa foto.")
+        aviso.format_secondary_text("O arquivo pode estar estragado, ou o HD está cheio. Tente outra.")
+        aviso.run()
+        aviso.destroy()
+        return False
+
+
+def escolher_cor(janela):
+    """A janela de escolher qualquer cor. Devolve "#rrggbb", ou None se ela desistiu."""
+    caixa = Gtk.ColorChooserDialog(title="Escolha a cor", transient_for=janela, modal=True, use_alpha=False)
+    atual = Gdk.RGBA()
+    atual.parse(ler_ajustes()["cor"])
+    caixa.set_rgba(atual)
+    escolhida = caixa.get_rgba() if caixa.run() == Gtk.ResponseType.OK else None
+    nova = escolhida and para_hex((escolhida.red, escolhida.green, escolhida.blue))
+    caixa.destroy()
+    return nova
+
+
+def comando_da_cor(ajustes, ondas=False):
+    """Pintar tudo leva um instante, então é outro processo que faz."""
+    return [sys.executable, os.path.abspath(__file__), "--cor", ajustes["cor"], "--painel"] \
+        + ["--claro"] * bool(ajustes.get("claro")) + ["--fundo"] * bool(ondas) \
+        + [pedaco for parte in ("programas", "pastas") for pedaco in ("--" + parte, "igual" if ajustes[parte] is None else ajustes[parte])]
+
+
+def area_livre():
+    """O pedaço da tela que a barra e a dock deixam livre."""
+    tela = Gdk.Display.get_default()
+    return (tela.get_primary_monitor() or tela.get_monitor(0)).get_workarea()
+
+
+def noite_ligada(texto):
+    """texto: a resposta do xsct. None se ele não respondeu."""
+    achou = re.search(r"temperature\s*~?\s*(\d+)", texto)
+    return 1000 <= int(achou.group(1)) < 6000 if achou else None
+
+
+def ler_brilho():
+    """(pasta da tela, brilho de 0 a 100), ou (None, None) num computador sem esse ajuste."""
+    telas = sorted(glob.glob("/sys/class/backlight/*"), key=lambda c: "intel" not in c)
+    try:
+        with open(telas[0] + "/max_brightness") as maximo, open(telas[0] + "/brightness") as atual:
+            return telas[0], round(100 * int(atual.read()) / max(1, int(maximo.read())))
+    except (IndexError, OSError, ValueError):
+        return None, None
+
+
+def por_brilho(tela, valor):
+    with open(tela + "/max_brightness") as arq:
+        valor = max(1, round(int(arq.read()) * valor / 100))
+    # o próprio systemd deixa o usuário da sessão mudar o brilho, sem senha
+    Gio.bus_get_sync(Gio.BusType.SYSTEM, None).call(
+        "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", "SetBrightness",
+        GLib.Variant("(ssu)", ("backlight", os.path.basename(tela), valor)), None, Gio.DBusCallFlags.NONE, 2000, None, None)
 
 
 class Bloco(Gtk.ToggleButton):
@@ -466,8 +616,8 @@ class Bloco(Gtk.ToggleButton):
 
 
 def carregar_extra(nome):
-    """Páginas que moram em arquivos ao lado deste. Se faltar ou der erro, a central abre sem ela."""
-    caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)), nome + ".py")
+    """Páginas que moram em arquivos ao lado deste. Se faltar ou der erro, abre sem ela."""
+    caminho = os.path.join(AO_LADO, nome + ".py")
     if not os.path.exists(caminho):
         return None
     try:
@@ -486,8 +636,6 @@ class Central(Gtk.ApplicationWindow):
         self.nucleo = sys.modules[__name__]
         self.fechou_em = 0
         self.velha = False
-        self._pedido = None
-        self._pintando = False
         self._espera_som = 0
         self._espera_brilho = 0
         self._mexendo = False
@@ -503,7 +651,7 @@ class Central(Gtk.ApplicationWindow):
         visual = self.get_screen().get_rgba_visual()
         if visual and self.get_screen().is_composited():
             self.set_visual(visual)
-        self.connect("focus-out-event", lambda *_: self._acabou_de_passar() or self.esconder())
+        self.connect("focus-out-event", self._perdeu_o_foco)
         self.connect("button-press-event", lambda *_: self._usou())
         self.connect("key-press-event", self._tecla)
         self.connect("delete-event", lambda *_: self.esconder() or True)
@@ -511,10 +659,14 @@ class Central(Gtk.ApplicationWindow):
         self.connect("map-event", lambda *_: self.posicionar())
         self.segurar = False
         self.paginas = Gtk.Stack(transition_type=Gtk.StackTransitionType.NONE, vhomogeneous=False)
-        self.paginas.get_style_context().add_class("central-caixa")
-        self.paginas.set_size_request(LARGURA, -1)
         self.paginas.connect("notify::visible-child", lambda *_: self.posicionar())  # cada página tem uma altura
-        self.add(self.paginas)
+        self.rolo = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True)
+        self.rolo.add(self.paginas)
+        self.caixa = Gtk.Box()
+        self.caixa.get_style_context().add_class("central-caixa")
+        self.caixa.pack_start(self.rolo, True, True, 0)
+        self.add(self.caixa)
+        self._dois_cliques()
         fora = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         self.paginas.add_named(fora, "inicio")
 
@@ -533,28 +685,23 @@ class Central(Gtk.ApplicationWindow):
         self.brilho = self._controle(controles, 1, "Brilho", 5, self._mudou_brilho)
         fora.pack_start(controles, False, False, 0)
 
-        self.extras, self.linhas, self.falhas = {}, {}, []
+        self.atualizar, self.linha_atualizar = carregar_extra("atualizar"), None
         lista = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        ajustes = [sys.executable, AO_LADO + "/configuracoes.py"]
         for nome, dica, comando in (
-            ("Configurações", "Tudo do sistema", primeiro(["xfce4-settings-manager"])),
-            ("Cores e aparência", "Do seu jeito", lambda: self.paginas.set_visible_child_name("cores")),
-            ("posicao", None, None),
-            ("seguranca", None, None),
-            ("atualizar", None, None),
+            ("Configurações", "Tudo num lugar só", ajustes),
+            ("Cores e aparência", "Do seu jeito", ajustes + ["Personalização"]),
+            ("Barra e dock", "Posição e tamanho", ajustes + ["Barra e dock"]),
+            ("Segurança", "Está tudo certo?", ajustes + ["Segurança"]),
+            ("Atualizações", "Novidades", self.atualizar and (lambda: self.paginas.set_visible_child_name("atualizar"))),
             ("Tirar print", "Print", primeiro(["xfce4-screenshooter"])),
             ("Monitor do sistema", "Ctrl + Alt + Del", primeiro(["xfce4-taskmanager"], ["mate-system-monitor"])),
         ):
-            if dica is None:  # página extra
-                extra = carregar_extra(nome)
-                if extra:
-                    self.extras[nome] = extra
-                    self.linhas[nome] = self._linha(extra.NOME, extra.DICA, lambda n=nome: self.paginas.set_visible_child_name(n))
-                    lista.pack_start(self.linhas[nome], False, False, 0)
-            elif comando:
-                lista.pack_start(self._linha(nome, dica, comando), False, False, 0)
-        extra = carregar_extra("abertura")  # abre pela página de cores
-        if extra:
-            self.extras["abertura"] = extra
+            if comando:
+                linha = self._linha(nome, dica, comando)
+                lista.pack_start(linha, False, False, 0)
+                if nome == "Atualizações":
+                    self.linha_atualizar = linha
         fora.pack_start(lista, False, False, 0)
         normal = Gtk.Box(spacing=8, homogeneous=True)
         for nome, acao in (
@@ -565,18 +712,26 @@ class Central(Gtk.ApplicationWindow):
         ):
             normal.pack_start(self._botao(nome, acao), True, True, 0)
         fora.pack_start(normal, False, False, 0)
-        self.paginas.add_named(self._pagina_cores(), "cores")
         self.paginas.add_named(self._pagina_energia(), "energia")
-        for nome, extra in self.extras.items():
-            try:
-                self.paginas.add_named(extra.pagina(self), nome)
-            except Exception as erro:  # noqa: BLE001
-                print("Página %s não abriu: %s" % (nome, erro), file=sys.stderr)
-                self.falhas.append(nome)
-                self.paginas.add_named(self._botao("Voltar", lambda *_: self.paginas.set_visible_child_name("inicio")), nome)
-        self.paginas.show_all()
+        if self.atualizar:
+            self.paginas.add_named(self.atualizar.pagina(self, lambda: self.paginas.set_visible_child_name("inicio")), "atualizar")
+        self.caixa.show_all()
 
     # ---------- montagem ----------
+    def _dois_cliques(self):
+        """Quem clica duas vezes em "Voltar" não pode acertar, no segundo clique, o que apareceu embaixo do mouse."""
+        gesto = Gtk.GestureMultiPress(widget=self.rolo, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        antes = {"pagina": None}
+
+        def apertou(gesto, vezes, *_):
+            if vezes == 1:
+                antes["pagina"] = self.paginas.get_visible_child_name()
+            elif antes["pagina"] != self.paginas.get_visible_child_name():
+                gesto.set_state(Gtk.EventSequenceState.CLAIMED)
+
+        gesto.connect("pressed", apertou)
+        self._gesto = gesto  # sem guardar, o Python joga fora
+
     def _controle(self, grade, linha, nome, minimo, ao_mudar):
         rotulo = Gtk.Label(label=nome, xalign=0)
         rotulo.set_size_request(50, -1)
@@ -617,10 +772,10 @@ class Central(Gtk.ApplicationWindow):
         pagina = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.pergunta = Gtk.Label(xalign=0)
         self.pergunta.get_style_context().add_class("titulo")
-        self.novidade = Gtk.Label(label="Tem versão nova do kit. Atualizar leva cerca de um minuto a mais.", xalign=0,
+        self.novidade = Gtk.Label(label="Tem novidade para o notebook. Atualizar leva cerca de um minuto a mais.", xalign=0,
                                   wrap=True, max_width_chars=40, no_show_all=True)
         self.novidade.get_style_context().add_class("dica")
-        self.atualizar_antes = self._botao("", lambda *_: self.extras["atualizar"].atualizar_e_sair(self, self.saida))
+        self.atualizar_antes = self._botao("", lambda *_: self.atualizar.atualizar_e_sair(self, self.saida))
         self.atualizar_antes.set_no_show_all(True)
         self.atualizar_antes.get_style_context().add_class("principal")
         self.sair_agora = self._botao("", lambda *_: (self.esconder(), abrir(["xfce4-session-logout", self.saida])))
@@ -632,7 +787,7 @@ class Central(Gtk.ApplicationWindow):
 
     def perguntar(self, saida):
         self.saida, verbo = saida, {"--reboot": "reiniciar", "--halt": "desligar"}[saida]
-        tem = "atualizar" in self.extras and self.extras["atualizar"].situacao()["estado"] in ("nova", "falta-senha")
+        tem = bool(self.atualizar) and self.atualizar.situacao()["estado"] in ("nova", "falta-senha")
         self.pergunta.set_text("Quer %s o notebook?" % verbo)
         self.atualizar_antes.set_label("Atualizar e " + verbo)
         self.sair_agora.set_label(verbo.capitalize() + (" sem atualizar" if tem else " agora"))
@@ -646,190 +801,6 @@ class Central(Gtk.ApplicationWindow):
         botao.get_style_context().add_class("energia")
         botao.connect("clicked", acao)
         return botao
-
-    def _pagina_cores(self):
-        pagina = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        titulo = Gtk.Label(label="Cores e aparência", xalign=0)
-        titulo.get_style_context().add_class("titulo")
-        pagina.pack_start(titulo, False, False, 0)
-        ajustes = ler_ajustes()
-        self._silencio = True
-        self.partes, self.amostras, self.parte = {parte: ajustes[parte] for parte in ("programas", "pastas")}, {}, "barra"
-        fila = Gtk.Box(spacing=8, homogeneous=True)
-        primeira = None
-        for parte, nome in (("barra", "Barra e fundo"), ("programas", "Programas"), ("pastas", "Pastas")):
-            primeira = botao = Gtk.RadioButton.new_with_label_from_widget(primeira, nome)
-            botao.set_mode(False)
-            botao.get_style_context().add_class("energia")
-            botao.connect("toggled", self._escolheu_parte, parte)
-            fila.pack_start(botao, True, True, 0)
-        pagina.pack_start(fila, False, False, 0)
-        grade = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
-        for i, (nome, cor, variante) in enumerate(CORES_JANELAS):
-            botao = Gtk.ToggleButton(label=nome, tooltip_text=nome)
-            botao.get_child().set_property("wrap", False)
-            estilo = botao.get_style_context()
-            estilo.add_class("cor")
-            tinta = Gtk.CssProvider()
-            tinta.load_from_data(("button.cor{background-color:%s} button.cor label{font-size:12px;color:#fff}" % cor).encode())
-            estilo.add_provider(tinta, Gtk.STYLE_PROVIDER_PRIORITY_USER + 2)
-            botao.get_child().get_style_context().add_provider(tinta, Gtk.STYLE_PROVIDER_PRIORITY_USER + 2)
-            botao.connect("toggled", self._escolheu_cor, cor, variante)
-            grade.attach(botao, i % 3, i // 3, 1, 1)
-            self.amostras[cor, variante] = botao
-        self.amarelo = botao
-        self.amarelo.set_no_show_all(True)
-        self.outra = self._botao("Outra cor", self._outra_cor)
-        grade.attach(self.outra, 2, 2, 1, 1)
-        pagina.pack_start(grade, False, False, 0)
-        self.igual = Gtk.ToggleButton(label="Igual à cor da barra", no_show_all=True)
-        self.igual.get_style_context().add_class("energia")
-        self.igual.connect("toggled", self._escolheu_cor, None, None)
-        pagina.pack_start(self.igual, False, False, 0)
-
-        temas = Gtk.Box(spacing=8, homogeneous=True)
-        self.escuro = Gtk.ToggleButton(label="Janelas escuras")
-        self.claro = Gtk.ToggleButton(label="Janelas claras")
-        for botao, eh_claro in ((self.escuro, False), (self.claro, True)):
-            botao.get_style_context().add_class("energia")
-            botao.set_active(bool(ajustes.get("claro")) == eh_claro)
-            botao.connect("toggled", self._escolheu_tema, eh_claro)
-            temas.pack_start(botao, True, True, 0)
-        pagina.pack_start(temas, False, False, 0)
-        fotos = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        for nome, dica, acao in (
-            ("Foto de fundo", "Escolher", lambda: self._escolher_foto("fundo", "Foto de fundo")),
-            ("Foto do bloqueio", "Escolher", lambda: self._escolher_foto("bloqueio", "Foto da tela de bloqueio")),
-            ("Foto de perfil", "Aparece no menu e no bloqueio", lambda: self._escolher_foto("perfil", "Foto de perfil")),
-            ("Tela de ligar", "Foto e frase", lambda: self.paginas.set_visible_child_name("abertura")),
-            ("Voltar às ondas", "Tira as fotos de fundo", lambda: self.pintar_tudo(
-                ler_ajustes()["cor"], ler_ajustes().get("claro", False), True)),
-        ):
-            linha = self._linha(nome, dica, acao)
-            fotos.pack_start(linha, False, False, 0)
-            if nome == "Foto do bloqueio":
-                linha.set_sensitive(os.access(BLOQUEIO, os.W_OK))
-            if nome == "Tela de ligar":  # confere cada vez que a página abre: a parte do sistema chega depois, com a senha
-                linha.show_all()
-                linha.hide()
-                linha.set_no_show_all(True)
-                if "abertura" in self.extras:
-                    pagina.connect("map", lambda _, linha=linha: linha.set_visible(self.extras["abertura"].da()))
-        pagina.pack_start(fotos, False, False, 0)
-        pagina.pack_start(self._botao("Voltar", lambda *_: self.paginas.set_visible_child_name("inicio")), False, False, 0)
-        self._silencio = False
-        self._marcar_cores(ajustes["cor"])
-        return pagina
-
-    # ---------- cores ----------
-    def _escolheu_parte(self, botao, parte):
-        if botao.get_active():
-            self.parte = parte
-            for peca in (self.amarelo, self.igual):
-                peca.set_visible(parte != "barra")
-            self.outra.set_visible(parte == "barra")
-            self._marcar_cores(ler_ajustes()["cor"])
-
-    def _marcar_cores(self, cor):
-        """Mostra marcada a cor da parte escolhida em cima: barra, programas ou pastas."""
-        self._silencio = True
-        for (tom, variante), botao in self.amostras.items():
-            botao.set_active(tom == cor if self.parte == "barra" else variante == self.partes[self.parte])
-        self.igual.set_active(self.parte != "barra" and self.partes[self.parte] is None)
-        self._silencio = False
-
-    def _escolheu_cor(self, _, cor, variante):
-        if self._silencio:
-            return
-        ajustes = ler_ajustes()
-        if self.parte == "barra":
-            ajustes["cor"] = cor
-        else:
-            self.partes[self.parte] = variante
-        self.pintar_tudo(ajustes["cor"], ajustes.get("claro", False))
-
-    def _escolheu_tema(self, _, claro):
-        if not self._silencio:
-            self.pintar_tudo(ler_ajustes()["cor"], claro)
-
-    def _outra_cor(self, _):
-        self.segurar = True
-        janela = Gtk.ColorChooserDialog(title="Escolha a cor", transient_for=self, modal=True)
-        janela.set_use_alpha(False)
-        atual = Gdk.RGBA()
-        atual.parse(ler_ajustes()["cor"])
-        janela.set_rgba(atual)
-        if janela.run() == Gtk.ResponseType.OK:
-            nova = janela.get_rgba()
-            self.pintar_tudo(para_hex((nova.red, nova.green, nova.blue)), ler_ajustes().get("claro", False))
-        janela.destroy()
-        self.segurar = False
-        self.present_with_time(Gdk.CURRENT_TIME)
-
-    def _escolher_foto(self, destino, titulo):
-        self.segurar = True
-        janela = Gtk.FileChooserDialog(title=titulo, transient_for=self, modal=True, action=Gtk.FileChooserAction.OPEN)
-        janela.add_buttons("Cancelar", Gtk.ResponseType.CANCEL, "Usar esta foto", Gtk.ResponseType.OK)
-        janela.set_default_response(Gtk.ResponseType.OK)
-        # o GTK abre esta janela mais alta que a tela do notebook: encolhe e centraliza
-        limite = Gdk.Geometry()
-        limite.min_width, limite.min_height, limite.max_width, limite.max_height = 560, 380, 900, 560
-        janela.set_geometry_hints(None, limite, Gdk.WindowHints.MIN_SIZE | Gdk.WindowHints.MAX_SIZE)
-        filtro = Gtk.FileFilter()
-        filtro.set_name("Fotos")
-        filtro.add_pixbuf_formats()
-        janela.add_filter(filtro)
-        imagens = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
-        if imagens and os.path.isdir(imagens):
-            janela.set_current_folder(imagens)
-        amostra = Gtk.Image()
-        janela.set_preview_widget(amostra)
-
-        def mostrar(_):
-            try:
-                foto = GdkPixbuf.Pixbuf.new_from_file_at_scale(janela.get_preview_filename() or "", 240, 240, True)
-                amostra.set_from_pixbuf(foto.apply_embedded_orientation() or foto)
-                janela.set_preview_widget_active(True)
-            except GLib.Error:
-                janela.set_preview_widget_active(False)
-
-        janela.connect("update-preview", mostrar)
-        escolhida = janela.get_filename() if janela.run() == Gtk.ResponseType.OK else None
-        janela.destroy()
-        if escolhida:
-            try:
-                usar_foto(destino, escolhida)
-            except (GLib.Error, OSError) as erro:
-                aviso = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
-                                          buttons=Gtk.ButtonsType.OK, text="Não consegui usar essa foto.")
-                aviso.format_secondary_text(str(getattr(erro, "message", erro)))
-                aviso.run()
-                aviso.destroy()
-        self._soltar()
-
-    def pintar_tudo(self, cor, claro, ondas=False):
-        self._marcar_cores(cor)
-        self._silencio = True
-        self.claro.set_active(claro)
-        self.escuro.set_active(not claro)
-        self._silencio = False
-        self.segurar = True
-        self.get_application().usar_paleta(cor)
-        # uma troca por vez: clicando rápido em várias cores, só a última é aplicada
-        ondas = ondas or "--fundo" in (self._pedido or [])
-        self._pedido = [sys.executable, os.path.abspath(__file__), "--cor", cor, "--painel"] \
-            + (["--claro"] if claro else []) + (["--fundo"] if ondas else []) \
-            + [parte for nome, variante in self.partes.items() for parte in ("--" + nome, "igual" if variante is None else variante)]
-        if not self._pintando:
-            self._proxima_cor()
-
-    def _proxima_cor(self, *_):
-        comando, self._pedido = self._pedido, None
-        self._pintando = bool(comando)
-        if comando:
-            rodar(comando, self._proxima_cor)
-        else:
-            GLib.timeout_add(1500, self._soltar)
 
     def _soltar(self):
         self.segurar = False
@@ -845,6 +816,23 @@ class Central(Gtk.ApplicationWindow):
             return True
         return False
 
+    def _perdeu_o_foco(self, *_):
+        """Fecha quando ela vai para outro lugar. As teclas de volume, de brilho e Print também tiram o foco, mas só enquanto estão
+        apertadas, e a janela ativa continua sendo esta: aí é só ler o som e o brilho de novo."""
+        def conferir():
+            if not self.get_visible():
+                return False
+            if self.has_toplevel_focus():
+                self.ler_som()
+                self.ler_brilho()
+            elif self.get_screen().get_active_window() == self.get_window():
+                return True
+            elif not self._passou_em:  # aberta pelo mouse, quem fecha é ele
+                self.esconder()
+            return False
+
+        GLib.timeout_add(80, conferir)
+
     def esconder(self):
         if self.get_visible() and not self.segurar:
             self.fechou_em = GLib.get_monotonic_time()
@@ -858,8 +846,9 @@ class Central(Gtk.ApplicationWindow):
     def alternar(self, saida=None):
         """saida: --reboot ou --halt abre direto na pergunta (é o botão do menu Iniciar)."""
         if self.get_visible() and not saida:
-            if self._acabou_de_passar():
+            if self._passou_em:  # abriu com o mouse em cima do botão: o primeiro clique só prende ela aberta
                 self._usou()
+                self.present_with_time(Gdk.CURRENT_TIME)
             else:
                 self.esconder()
             return
@@ -869,6 +858,8 @@ class Central(Gtk.ApplicationWindow):
         if self.segurar:  # no meio de uma atualização: continua mostrando ela, sem oferecer para desligar
             self.present_with_time(Gdk.CURRENT_TIME)
             return
+        self.get_application().usar_paleta(ler_ajustes()["cor"])  # a cor e as letras podem ter mudado em Configurações
+        self.caixa.set_size_request(round(LARGURA * letras()), -1)
         self.paginas.set_visible_child_name("inicio")
         if saida:
             self.perguntar(saida)
@@ -906,10 +897,6 @@ class Central(Gtk.ApplicationWindow):
 
         GLib.timeout_add(120, ficar_de_olho)
 
-    def _acabou_de_passar(self):
-        """Quem ia clicar no botão e viu a central abrir antes do clique não quer que ela feche."""
-        return bool(self._passou_em) and GLib.get_monotonic_time() - self._passou_em < 1500000
-
     def _usou(self):
         self._passou_em = 0
         return False
@@ -919,13 +906,18 @@ class Central(Gtk.ApplicationWindow):
         tela = Gdk.Display.get_default()
         monitor = tela.get_primary_monitor() or tela.get_monitor(0)
         area, inteira = monitor.get_workarea(), monitor.get_geometry()
+        largura = self.get_preferred_width()[1]
+        # quando não cabe (letras grandes), a página rola em vez de passar por cima da barra. 34 = as beiradas da caixa
+        altura = min(area.height - 54, self.paginas.get_preferred_height_for_width(largura - 34)[1])
+        self.rolo.set_min_content_height(-1)
+        self.rolo.set_max_content_height(altura)
+        self.rolo.set_min_content_height(altura)
         y = area.y + 10
         if ler_ajustes().get("posicao") in ("windows", "barra-embaixo"):
-            altura = self.get_preferred_height_for_width(self.get_preferred_width()[1])[1]
-            y = area.y + area.height - altura - 10
+            y = area.y + area.height - altura - 44
             if area.height == inteira.height:  # barra que se esconde não reserva lugar
                 y -= 56
-        self.move(area.x + area.width - self.get_preferred_width()[1] - 10, max(area.y, y))
+        self.move(area.x + area.width - largura - 10, max(area.y, y))
         return False
 
     # ---------- leitura ----------
@@ -934,12 +926,13 @@ class Central(Gtk.ApplicationWindow):
         rodar(["xfconf-query", "-c", "xfce4-notifyd", "-p", "/do-not-disturb"], self._leu_estudo)
         rodar(["xsct"], self._leu_noite)
         self.ler_cpu()
-        rodar(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], self._leu_som)
+        self.ler_som()
         self.ler_brilho()
-        if "atualizar" in self.linhas:
-            self.extras["atualizar"].avisar(self, self.linhas["atualizar"])
+        if self.linha_atualizar:
+            self.atualizar.avisar(self, self.linha_atualizar)
 
-    def ler_wifi(self):
+    def ler_wifi(self, ate="", vezes=0):
+        """ate: o estado que ela pediu. Entrar na rede leva uns segundos: olha de novo, até "vezes" vezes, se ainda não chegou nele."""
         def leu(ok, texto):
             estado, nome = "", ""
             for linha in texto.splitlines():
@@ -952,6 +945,10 @@ class Central(Gtk.ApplicationWindow):
                 self.wifi.mostrar(False, "Não encontrado")
                 return
             self.wifi.set_sensitive(True)
+            if vezes and not estado.startswith(ate):
+                GLib.timeout_add(1000, lambda: self.ler_wifi(ate, vezes - 1) and False)
+                if "unavailable" in (ate, estado):  # ainda está desligando, ou ligando
+                    return
             if estado == "unavailable":
                 self.wifi.mostrar(False, "Desligado")
             elif estado.startswith("connected"):
@@ -968,13 +965,9 @@ class Central(Gtk.ApplicationWindow):
         self.estudo.mostrar(ligado, "Avisos em silêncio" if ligado else "Avisos ligados")
 
     def _leu_noite(self, ok, texto):
-        achou = re.search(r"temperature\s*~?\s*(\d+)", texto)
-        self.noite.set_sensitive(bool(achou))
-        if not achou:
-            self.noite.mostrar(False, "Falta instalar o xsct")
-            return
-        ligada = 1000 <= int(achou.group(1)) < 6000
-        self.noite.mostrar(ligada, "Tela mais quente" if ligada else "Desligada")
+        ligada = noite_ligada(texto)
+        self.noite.set_sensitive(ligada is not None)
+        self.noite.mostrar(ligada, "Falta instalar o xsct" if ligada is None else "Tela mais quente" if ligada else "Desligada")
 
     def ler_cpu(self):
         try:
@@ -986,6 +979,9 @@ class Central(Gtk.ApplicationWindow):
         self.cpu.set_sensitive(pode)
         self.cpu.mostrar(maximo, "Não disponível" if maximo is None else "Máximo" if maximo else "Economia")
 
+    def ler_som(self):
+        rodar(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], self._leu_som)
+
     def _leu_som(self, ok, texto):
         achou = re.search(r"(\d+)%", texto)
         self._mexendo = True
@@ -996,25 +992,18 @@ class Central(Gtk.ApplicationWindow):
         self._mexendo = False
 
     def ler_brilho(self):
-        telas = sorted(glob.glob("/sys/class/backlight/*"), key=lambda c: "intel" not in c)
-        self.tela = telas[0] if telas else None
+        self.tela, valor = ler_brilho()
         for peca in (self.brilho, self.brilho.rotulo):
             peca.set_visible(bool(self.tela))
-        if not self.tela:
-            return
-        with open(self.tela + "/max_brightness") as arq:
-            self.brilho_max = int(arq.read())
-        with open(self.tela + "/brightness") as arq:
-            atual = int(arq.read())
         self._mexendo = True
-        self.brilho.set_value(round(100 * atual / max(1, self.brilho_max)))
+        self.brilho.set_value(valor or 100)
         self._mexendo = False
 
     # ---------- ações ----------
     def trocar_wifi(self, ligar):
         self.wifi.estado.set_text("Ligando..." if ligar else "Desligando...")
-        rodar(["nmcli", "radio", "wifi", "on" if ligar else "off"],
-              lambda *_: [GLib.timeout_add(t, lambda: self.ler_wifi() and False) for t in (800, 4000)])
+        ate = "connected" if ligar else "unavailable"
+        rodar(["nmcli", "radio", "wifi", "on" if ligar else "off"], lambda *_: GLib.timeout_add(800, lambda: self.ler_wifi(ate, 15) and False))
 
     def trocar_estudo(self, ligar):
         rodar(["xfconf-query", "-c", "xfce4-notifyd", "-p", "/do-not-disturb", "-n", "-t", "bool",
@@ -1022,7 +1011,7 @@ class Central(Gtk.ApplicationWindow):
               lambda *_: rodar(["xfconf-query", "-c", "xfce4-notifyd", "-p", "/do-not-disturb"], self._leu_estudo))
 
     def trocar_noite(self, ligar):
-        rodar(["xsct", "4200" if ligar else "6500"], lambda *_: rodar(["xsct"], self._leu_noite))
+        rodar(["xsct", NOITE if ligar else DIA], lambda *_: rodar(["xsct"], self._leu_noite))
 
     def trocar_cpu(self, ligar):
         rodar(["sudo", "-n", MODO_CPU, "maximo" if ligar else "economia"], lambda *_: self.ler_cpu())
@@ -1044,13 +1033,7 @@ class Central(Gtk.ApplicationWindow):
 
         def aplicar():
             self._espera_brilho = 0
-            valor = max(1, round(self.brilho_max * escala.get_value() / 100))
-            barra = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
-            # o próprio systemd deixa o usuário da sessão mudar o brilho, sem senha
-            barra.call("org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
-                       "org.freedesktop.login1.Session", "SetBrightness",
-                       GLib.Variant("(ssu)", ("backlight", os.path.basename(self.tela), valor)),
-                       None, Gio.DBusCallFlags.NONE, 2000, None, None)
+            por_brilho(self.tela, escala.get_value())
             return False
 
         self._espera_brilho = GLib.timeout_add(80, aplicar)
@@ -1098,15 +1081,15 @@ def provar():
     """Monta tudo sem mostrar nada. O atualizador usa antes de trocar de versão: se algo não abre, ele não troca."""
     aplicativo = Gtk.Application(flags=Gio.ApplicationFlags.NON_UNIQUE)
     aplicativo.register(None)
+    posicao = carregar_extra("posicao")
+    folhas = [CSS] + [CSS_XFCE + posicao.folha(modo, estilo) for modo in posicao.MODOS for estilo in posicao.ESTILOS]
     for _, cor, *_ in CORES:
-        Gtk.CssProvider().load_from_data(pintar(CSS, paleta(cor)).encode())
-    janela = Central(aplicativo)
-    ao_lado = os.path.dirname(os.path.abspath(__file__))
-    faltou = [nome for nome in ("posicao", "seguranca", "atualizar", "abertura")
-              if os.path.exists("%s/%s.py" % (ao_lado, nome)) and nome not in janela.extras] + janela.falhas
-    if faltou:
-        print("Não abriu: " + ", ".join(faltou))
-    return 1 if faltou else 0
+        for folha in folhas:
+            Gtk.CssProvider().load_from_data(pintar(folha, paleta(cor)).encode())
+    if not Central(aplicativo).atualizar:
+        print("Não abriu: atualizar")
+        return 1
+    return subprocess.run([sys.executable, AO_LADO + "/configuracoes.py", "--provar"], check=False).returncode
 
 
 def principal(args):

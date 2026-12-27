@@ -1,14 +1,14 @@
 {
- "numero": 5,
+ "numero": 6,
  "data": "26/12/2026",
  "novidades": [
-  "A central abre sozinha quando o mouse para em cima do botão dela, e fecha quando ele sai",
-  "As miniaturas da dock ficaram maiores",
-  "Na tela de senha, o que você digita enquanto ela carrega não se perde mais",
-  "Toda vez que o notebook liga, ele procura se há versão nova e avisa",
-  "Dá para pôr uma foto e uma frase na hora de ligar: Cores e aparência, Tela de ligar",
-  "Arraste uma janela até a beirada para ela ocupar metade da tela"
+  "Configurações novas: tudo num lugar só, com busca",
+  "Trocar a senha ficou fácil: Configurações, Segurança",
+  "YouTube, Word e PowerPoint voltam para a aba que já está aberta",
+  "Barrinha nova para o volume e o brilho",
+  "O X fecha a janela sem os programas do lado entrarem na frente",
+  "No fim ele pede a sua senha uma vez. É normal"
  ],
- "arquivo": "kit-5.zip",
- "sha256": "d498dfc043eca6362eedac1c218e952cf04b4433ea5022c0785dd9b4b8ca66c6"
+ "arquivo": "kit-6.zip",
+ "sha256": "4945577351e48f457eeca6a5c78c27536fb4a08fe3ceba7f8ff3f747191e11eb"
 }

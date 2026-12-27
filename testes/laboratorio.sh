@@ -1,11 +1,11 @@
 #!/bin/bash
 # Monta um Ubuntu 26.04 com Xfce numa pasta (chroot), igual à base do Linux Mint 27, para testar o kit sem o notebook.
 #   sudo testes/laboratorio.sh          LAB=/outra/pasta muda o lugar
-# Precisa de debootstrap, unzip, imagemagick e openssh-client. Na primeira vez baixa uns 600 MB.
+# Precisa de debootstrap, unzip, imagemagick, openssl e openssh-client. Na primeira vez baixa uns 600 MB.
 set -eu
 LAB="${LAB:-/var/tmp/kit-lab}"; R="$LAB/r"
 [ "$(id -u)" = 0 ] || { echo "Rode como administrador."; exit 1; }
-for p in debootstrap unzip convert ssh-keygen; do command -v $p >/dev/null || { echo "Falta: $p"; exit 1; }; done
+for p in debootstrap unzip convert openssl ssh-keygen; do command -v $p >/dev/null || { echo "Falta: $p"; exit 1; }; done
 mkdir -p "$LAB"
 if [ ! -e "$R/pronto" ]; then
   [ -e /usr/share/debootstrap/scripts/resolute ] || ln -s gutsy /usr/share/debootstrap/scripts/resolute
@@ -18,7 +18,7 @@ if [ ! -e "$R/pronto" ]; then
     xfce4-session xfce4-panel xfwm4 xfdesktop4 xfce4-settings xfconf thunar mousepad xfce4-terminal xfce4-docklike-plugin \
     xfce4-whiskermenu-plugin xfce4-pulseaudio-plugin xfce4-power-manager xfce4-power-manager-plugins xfce4-screenshooter \
     xfce4-taskmanager xfce4-notifyd xsct pulseaudio-utils python3-gi gir1.2-gtk-3.0 librsvg2-common yaru-theme-icon \
-    adwaita-icon-theme fonts-ubuntu xdg-user-dirs xdg-utils openssh-client pkexec polkitd sudo procps lightdm lightdm-gtk-greeter light-locker network-manager libglib2.0-bin'
+    adwaita-icon-theme fonts-ubuntu xdg-user-dirs xdg-utils openssh-client pkexec polkitd sudo procps lightdm lightdm-gtk-greeter light-locker network-manager libglib2.0-bin libasound2t64'
   sed -i 's/^# *pt_BR.UTF-8/pt_BR.UTF-8/' "$R/etc/locale.gen"; chroot "$R" locale-gen >/dev/null
   chroot "$R" useradd -m -u 1097 -s /bin/bash -c Maria maria
   touch "$R/pronto"

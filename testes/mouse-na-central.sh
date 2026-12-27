@@ -1,27 +1,28 @@
 #!/bin/bash
-# A central abre com o mouse em cima do botão e fecha quando ele sai? Entre parênteses, o número esperado. Precisa do laboratorio.sh
-L=/var/tmp/kit-lab; R=$L/r; H=$R/home/maria
-x(){ $L/x.sh "$1" 2>&1 | grep -viE 'glycin|PyGI|from gi'; }
-vis(){ x "xdotool search --onlyvisible --name '^Central rápida$' 2>/dev/null | wc -l"; }
-[ -x $L/x.sh ] || { echo "Rode antes: sudo testes/laboratorio.sh"; exit 1; }
-KIT="$(cd "$(dirname "$0")/../kit" && pwd)"
-pkill -9 -u 1097; sleep 1; mkdir -p $L/velhos; [ -e $H ] && mv $H $L/velhos/h$(date +%s); mkdir -p $H/k; cp -r "$KIT/." $H/k/; chown -R 1097:1097 $H; $L/entrar.sh
-x 'bash ~/k/montar-visual.sh' | tail -1; sleep 9
-grep -q "^Exec=." $H/.config/autostart/kit-conferir.desktop && echo "procura versão nova ao ligar: certo" || echo "ERRO: kit-conferir vazio"
-pgrep -u 1097 -af ao-passar; P=$(pgrep -u 1097 -f 'ao-passar.py' | tail -1)
-x 'xdotool mousemove 600 400'; sleep 1; echo "longe: $(vis)"
-x 'xdotool mousemove 1340 20'; sleep .1; x 'xdotool mousemove 600 400'; sleep 2; echo "passou rapido (0): $(vis)"
-x 'xdotool mousemove 1340 20'; sleep 4; echo "parado (1): $(vis)"; x 'import -window root /out/h1.png'
-x 'xdotool mousemove 1200 200'; sleep 1.5; echo "dentro dela (1): $(vis)"
-x 'xdotool mousemove 400 500'; sleep 1.5; echo "saiu (0): $(vis)"
-x 'xdotool mousemove 1340 20'; sleep .8; x 'xdotool click 1'; sleep 1.2; echo "clicou logo que abriu (1): $(vis)"
-x 'xdotool mousemove 400 500'; sleep 1.5; echo "saiu depois do clique (1): $(vis)"
-x 'xdotool click 1'; sleep 1; echo "clicou fora (0): $(vis)"
-x 'xdotool mousemove 1340 20 click 1'; sleep 2; echo "clique direto (1): $(vis)"
-x 'xdotool click 1'; sleep 1; echo "clique de novo (0): $(vis)"
-x 'xdotool mousemove 400 500'; x 'python3 ~/.local/share/kit-visual/posicao.py --aplicar windows'; sleep 5
-x 'xdotool mousemove 1340 745'; sleep 3; echo "windows, barra religada (1): $(vis)"; x 'import -window root /out/h2.png'; x 'xdotool mousemove 400 300'; sleep 1.5; echo "saiu (0): $(vis)"
-x 'python3 ~/.local/share/kit-visual/posicao.py --aplicar embaixo'; sleep 4
-setsid -f $L/x.sh mousepad >/dev/null 2>&1; for i in $(seq 1 40); do x 'wmctrl -lx' | grep -q mousepad && break; sleep .5; done; sleep 2
-x 'wmctrl -x -r mousepad -b add,fullscreen'; sleep 2; x 'xdotool mousemove 1340 15'; sleep 2; echo "tela cheia (0): $(vis)"
-P=$(pgrep -u 1097 -f 'python3 -I.*ao-passar.py'|tail -1); A=$(awk '{print $14+$15}' /proc/$P/stat); C=$(awk '/^voluntary/{print $2}' /proc/$P/status); sleep 10; echo "cpu em 10s parado: $(( $(awk '{print $14+$15}' /proc/$P/stat)-A )) tiques, acordou $(( $(awk '/^voluntary/{print $2}' /proc/$P/status)-C )) vezes, $(awk '/VmRSS/{print $2}' /proc/$P/status) KB"
+# A central abre com o mouse parado em cima do botão dela e fecha quando ele sai?
+#   sudo testes/mouse-na-central.sh        (precisa do laboratorio.sh; as fotos ficam em testes/saida/)
+. "$(dirname "$0")/comum.sh"
+montar; espera "o programa do mouse está ligado" 1 "$(pgrep -u 1097 -fc '^/usr/bin/python3 -I .*ao-passar\.py')"
+dentro <<'FIM2'
+vis(){ xdotool search --onlyvisible --name '^Central rápida$' 2>/dev/null | wc -l; }
+vai(){ xdotool mousemove $1 $2; sleep ${3:-0}; }
+vai 600 400 1; espera "longe do botão: nada" 0 "$(vis)"
+vai 1340 20 .1; vai 600 400 2; espera "passou rápido por cima: nada" 0 "$(vis)"
+vai 1340 20 4; espera "parou em cima: abre" 1 "$(vis)"
+vai 1200 200 1.5; espera "com o mouse dentro dela: fica" 1 "$(vis)"
+vai 400 500 1.5; espera "saiu: fecha" 0 "$(vis)"
+vai 1340 20 .8; xdotool click 1; sleep 1.2; espera "clicou logo que abriu: fica" 1 "$(vis)"
+vai 400 500 1.5; espera "saiu depois do clique: fica" 1 "$(vis)"
+xdotool key XF86AudioLowerVolume; sleep 1; espera "tecla de volume com ela aberta: fica" 1 "$(vis)"
+xdotool click 1; sleep 1; espera "clicou fora: fecha" 0 "$(vis)"
+vai 1340 20; xdotool click 1; sleep 2; espera "clique direto: abre" 1 "$(vis)"
+xdotool click 1; sleep 1; espera "clique de novo: fecha" 0 "$(vis)"
+vai 400 500; python3 ~/.local/share/kit-visual/posicao.py --aplicar windows >/dev/null 2>&1; sleep 5
+vai 1340 745 3; espera "barra embaixo, religada: abre" 1 "$(vis)"; import -window root /out/f.png
+vai 400 300 1.5; espera "barra embaixo: saiu, fecha" 0 "$(vis)"
+python3 ~/.local/share/kit-visual/posicao.py --aplicar embaixo >/dev/null 2>&1; sleep 4
+setsid -f mousepad >/dev/null 2>&1; for _ in $(seq 40); do wmctrl -lx | grep -q mousepad && break; sleep .5; done; sleep 2
+wmctrl -x -r mousepad -b add,fullscreen; sleep 2; vai 1340 15 2; espera "programa em tela cheia: nada" 0 "$(vis)"
+FIM2
+P=$(pgrep -u 1097 -f '^/usr/bin/python3 -I .*ao-passar\.py'); acordou(){ awk '/^voluntary/{print $2}' /proc/$P/status; }; A=$(acordou); sleep 10; espera "parado, não acorda nenhuma vez em 10 s" 0 $(($(acordou)-A))
+echo "  memória dele: $(awk '/VmRSS/{print $2}' /proc/$P/status) KB"; fim

@@ -30,6 +30,8 @@ CASA="$(getent passwd "$QUEM" | cut -d: -f6)"
 [ -d "$CASA" ] || { echo "Não achei a pasta de $QUEM."; exit 1; }
 
 guardar(){ [ -e "$1" ] && mkdir -p "$SAIU" && mv -f -- "$1" "$SAIU/$(echo "$1" | tr / _)"; return 0; }
+por(){ # modo, origem, destino. A luz pode acabar no meio, e sem um destes arquivos inteiro não abre tela nenhuma: só troca o que mudou, e de uma vez
+  cmp -s "$2" "$3" && chmod "$1" "$3" || { install -m "$1" "$2" "$3.novo" && sync "$3.novo" && mv -f -- "$3.novo" "$3"; }; }
 tela_em_uso(){ lightdm --show-config 2>&1 | sed -n 's/.*greeter-session=//p' | tail -n 1; }
 # o que é da pasta e da sessão dela é feito como ela, nunca como root
 como(){ runuser -u "$QUEM" -- env HOME="$CASA" XDG_RUNTIME_DIR="/run/user/$NUM" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$NUM/bus" "$@"; }
@@ -112,16 +114,15 @@ FIM
 # a central grava aqui o fundo e a cor escolhida; só essa pessoa pode mudar
 install -d -o "$QUEM" -g "$(id -gn "$QUEM")" -m755 /var/lib/kit-visual
 [ -e /var/lib/kit-visual/fundo.png ] || como tee /var/lib/kit-visual/fundo.png < "$AQUI/../papel-de-parede.png" >/dev/null
-install -m755 "$AQUI/${0##*/}" "$SOCORRO"
-install -m644 "$AQUI/lightdm-gtk-greeter.conf" "$CONF"
-# a tela do kit. Troca arquivo por arquivo, inteiro de uma vez: ela pode estar aberta agora
+por 755 "$AQUI/${0##*/}" "$SOCORRO"
+por 644 "$AQUI/lightdm-gtk-greeter.conf" "$CONF"
+# a tela do kit. Ela pode estar aberta agora
 install -d -m755 "$TELA"
-for a in tela.py tela.css cor-padrao.css pessoa.png kit-tela; do
-  install -m "$([ "$a" = kit-tela ] && echo 755 || echo 644)" "$AQUI/$a" "$TELA/$a.novo" && mv -f -- "$TELA/$a.novo" "$TELA/$a"; done
+for a in tela.py tela.css cor-padrao.css pessoa.png kit-tela; do por "$([ "$a" = kit-tela ] && echo 755 || echo 644)" "$AQUI/$a" "$TELA/$a"; done
 QUAL=kit-tela
-if runuser -u lightdm -- env HOME=/var/lib/lightdm /usr/bin/python3 -I "$TELA/tela.py" --provar; then install -m644 "$AQUI/kit-tela.desktop" "$ENTRADA"
+if runuser -u lightdm -- env HOME=/var/lib/lightdm /usr/bin/python3 -I "$TELA/tela.py" --provar; then por 644 "$AQUI/kit-tela.desktop" "$ENTRADA"
 else echo "AVISO: a tela do kit não abre neste sistema. Deixei a de reserva, que pede a senha com Enter."; QUAL=lightdm-gtk-greeter; fi
-printf '[Seat:*]\ngreeter-session=%s\n' "$QUAL" > "$SEAT.novo" && mv -f -- "$SEAT.novo" "$SEAT"
+printf '[Seat:*]\ngreeter-session=%s\n' "$QUAL" > "$SEAT.novo" && sync "$SEAT.novo" && mv -f -- "$SEAT.novo" "$SEAT"
 
 if [ "$(tela_em_uso)" != "$QUAL" ]; then
   echo "PAREI: outro arquivo em /etc/lightdm manda usar a tela \"$(tela_em_uso)\". Voltei como estava."

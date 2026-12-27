@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Barra e dock: onde ficam, de que tamanho e se somem sozinhas.
 
-É a página "Barra e dock" da central rápida e também o único lugar onde os
-painéis do Xfce são configurados. Pela linha de comando:
+É o único lugar onde os painéis do Xfce são configurados. Quem mostra as escolhas
+para ela é a página "Barra e dock" do configuracoes.py. Pela linha de comando:
   posicao.py --aplicar MODO [--tamanho 1 a 7] [--esconder sim|nao] [--barra flutuando|transparente|cheia]
   posicao.py --montar    (montar-visual.sh) refaz tudo de fábrica, na posição que ela tiver escolhido
   posicao.py --atualizar (montar-visual.sh --atualizar) só acrescenta o que falta, sem mexer no que ela mudou
@@ -26,12 +26,9 @@ import time
 
 import gi
 
-gi.require_version("GdkPixbuf", "2.0")
-gi.require_version("Gtk", "3.0")
-from gi.repository import GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
 
-NOME = "Barra e dock"
-DICA = "Posição e tamanho"
 PASTA = os.path.expanduser("~/.local/share/kit-visual")
 APPS = os.path.expanduser("~/.local/share/applications")
 PAINEL = os.path.expanduser("~/.config/xfce4/panel")
@@ -47,19 +44,19 @@ MODOS = {
 }
 # do menor ao maior: ícone da dock, ícone dos programas no modo windows, altura da barra no modo windows
 TAMANHOS = {1: (38, 26, 42), 2: (42, 28, 44), 3: (46, 30, 46), 4: (50, 32, 48), 5: (54, 35, 51), 6: (58, 37, 53), 7: (62, 40, 56)}
-NOMES_TAMANHO = {1: "Pequeno", 4: "Médio", 7: "Grande"}
 TAMANHO_ANTIGO = {"pequeno": 1, "medio": 4, "grande": 7}  # até a versão 3 eram só três
 ALTURA_BARRA = 40
+LINHA_DO_X = 52  # com a janela cheia, a linha do título e dos botões de fechar, contada a partir da barra (com letras grandes também)
 
 # número de encaixe do painel na tela: SnapPosition, em panel-window.c do xfce4-panel 4.20
 BARRA = {"cima": (6, 9, 2), "baixo": (8, 10, 4)}  # esquerda, meio, direita
-DOCK = {"cima": 9, "baixo": 10, "esquerda": 7, "direita": 3}
+DOCK = {"cima": 9, "baixo": 10, "esquerda": 8, "direita": 4}
 ESTILOS = {"flutuando": "Flutuando", "transparente": "Transparente", "cheia": "Cheia"}  # só da barra fina; a do Windows é cheia
 MARGEM = {"cima": "top", "baixo": "bottom", "esquerda": "left", "direita": "right"}
 # itens: 1 menu, 2 espaço, 3 relógio, 5 bandeja, 6 som, 7 central, 8 bateria, 9 respiro do fim, 20 programas.
-# 21 a 24 são espaços que só aparecem em alguns modos. O painel dá ao item novo o menor número livre, então
+# 21 a 25 são espaços que só aparecem em alguns modos. O painel dá ao item novo o menor número livre, então
 # eles ficam longe para não se misturar com o que ela colocar.
-DO_KIT = {1, 2, 3, 5, 6, 7, 8, 9, 20, 21, 22, 23, 24}
+DO_KIT = {1, 2, 3, 5, 6, 7, 8, 9, 20, 21, 22, 23, 24, 25}
 
 # o menu pergunta pela central, que oferece "Atualizar e desligar". Se ela não abrir, ou se for uma versão antiga
 # que não tem essa pergunta, vai pelo caminho comum
@@ -71,6 +68,7 @@ FIXOS_DOCK = "firefox thunar kit-powerpoint-online kit-word-online kit-youtube-s
 CSS = """/* escrito por posicao.py a cada mudança de posição: não edite aqui */
 #whiskermenu-1 button { padding: 0 12px; }
 #whiskermenu-1 label, #clock-3 label { font-weight: 600; }
+#systray-5 * { color: {texto}; }
 #docklike-plugin button, #docklike-plugin button:hover { margin: 0; border-radius: 14px; background-color: transparent; }
 #docklike-plugin button:hover { background-color: {bloco}; }
 /* cantos redondos na miniatura e no menu */
@@ -95,7 +93,7 @@ CSS_FLUTUANDO = """#whiskermenu-1 button, #clock-3 button, #clock-3.button, #pul
 #clock-3 button, #clock-3.button { padding: 0 16px; }
 /* bandeja, som, bateria e central formam um pedaço só. Margem na bandeja desalinha os ícones dela, então a ponta
    esquerda é um desenho por trás (a central pinta na cor escolhida) */
-#systray-5 > box { min-width: 14px; background-image: url("file://PASTA/bandeja.svg"), linear-gradient(to bottom, transparent 10%, {borda} 10%, {borda} 12.5%,
+#systray-5 > box { min-width: 14px; background-image: url("file://PASTA/icones/bandeja.svg"), linear-gradient(to bottom, transparent 10%, {borda} 10%, {borda} 12.5%,
   {barra} 12.5%, {barra} 87.5%, {borda} 87.5%, {borda} 90%, transparent 90%);
   background-size: 18px 40px, 100% 40px; background-position: 0 0, 18px 0; background-repeat: no-repeat; }
 #pulseaudio-6 button, #power-manager-plugin-8 button { border-left-width: 0; border-right-width: 0; border-radius: 0; padding: 0 5px; }
@@ -110,6 +108,15 @@ CSS_TRANSPARENTE = """#whiskermenu-1 label, #clock-3 label, #power-manager-plugi
 CSS_WINDOWS = """#docklike-plugin { margin: 0 6px; }
 #docklike-plugin button { padding: 0 7px; border-radius: 10px; }
 """
+
+
+def folha(modo, estilo):
+    """O estilo da barra e da dock neste lugar, ainda sem as cores (quem põe é o nucleo.pintar)."""
+    lado = MODOS[modo][2]
+    if not lado:
+        return CSS + CSS_WINDOWS
+    dock = CSS_DOCK % ("8px 10px" if lado in ("cima", "baixo") else "10px 8px", MARGEM[lado])
+    return CSS + dock + {"flutuando": CSS_FLUTUANDO.replace("PASTA", PASTA), "transparente": CSS_TRANSPARENTE}.get(estilo, "")
 
 
 # ---------- configuração do Xfce ----------
@@ -130,14 +137,14 @@ def dbus(nome, caminho, metodo, argumentos=None):
         nome, caminho, nome, metodo, argumentos, None, Gio.DBusCallFlags.NONE, 10000, None).unpack()
 
 
-def xfconf(metodo, tipos, *argumentos):
+def xfconf(metodo, tipos, *argumentos, canal="xfce4-panel"):
     """Direto pelo D-Bus: um xfconf-query por valor levaria segundos num notebook fraco."""
-    return dbus("org.xfce.Xfconf", "/org/xfce/Xfconf", metodo, GLib.Variant("(s" + tipos + ")", ("xfce4-panel",) + argumentos))
+    return dbus("org.xfce.Xfconf", "/org/xfce/Xfconf", metodo, GLib.Variant("(s" + tipos + ")", (canal,) + argumentos))
 
 
-def ler(base):
+def ler(base, canal="xfce4-panel"):
     try:
-        return xfconf("GetAllProperties", "s", base)[0]
+        return xfconf("GetAllProperties", "s", base, canal=canal)[0]
     except GLib.Error:  # ainda não existe
         return {}
 
@@ -164,10 +171,12 @@ def paineis(modo, tamanho, esconder, cor, extras, altura_tela):
     config.update(painel(3, meio, [2, 3, 21], ALTURA_BARRA, cor, 34.0))
     config.update(painel(4, direita, [22, *extras, 5, 6, 8, 7, 9], ALTURA_BARRA, cor, 34.0))
     if lado_dock in ("esquerda", "direita"):
-        # em pé ela mora numa faixa que não chega na barra: solta, com muitos programas abertos, cobriria o menu
+        # em pé ela mora numa faixa transparente, que segura o clique mesmo onde não há nada. Por isso a faixa começa embaixo da
+        # barra e da linha do X da janela cheia: quem ia da dock, ou do canto da tela, para o X não conseguia fechar.
+        # Ela vai até o fim da tela; com dois espaços embaixo e um em cima, a dock continua no meio
         icone = min(icone, 56)
-        config.update(painel(2, DOCK[lado_dock], [23, 20, 24], icone + 34, [0.0] * 4,
-                             100.0 * (altura_tela - 2 * ALTURA_BARRA) / altura_tela, em_pe=True, esconder=esconder))
+        config.update(painel(2, DOCK[lado_dock], [23, 20, 24, 25], icone + 34, [0.0] * 4,
+                             100.0 * (altura_tela - ALTURA_BARRA - LINHA_DO_X) / altura_tela, em_pe=True, esconder=esconder))
     else:
         config.update(painel(2, DOCK[lado_dock], [20], icone + 34, [0.0] * 4, esconder=esconder))
     return [1, 3, 4, 2], icone, config
@@ -183,28 +192,35 @@ def itens():
     lista = {
         1: ("whiskermenu", {  # no jeito do menu Iniciar: busca em cima, fixados em grade, pessoa e desligar embaixo
             "button-title": " Menu", "show-button-icon": True, "button-icon": PASTA + "/icones/menu.svg",
-            "menu-width": 600, "menu-height": 600, "menu-opacity": 99,  # com 100 os cantos ficam pretos
+            "menu-width": 680, "menu-height": 600, "menu-opacity": 99,  # com 100 os cantos ficam pretos
             "view-mode": 0, "launcher-icon-size": 3,
             "launcher-show-description": False, "default-category": 0, "position-profile-alternate": True,
-            "position-search-alternate": False, "position-categories-alternate": False,
-            "position-categories-horizontal": True, "category-show-name": False, "category-icon-size": 1,
+            "position-search-alternate": False, "position-categories-alternate": True,  # nomes das categorias à esquerda
+            "position-categories-horizontal": False, "category-show-name": True, "category-icon-size": 1,
             "recent-items-max": 12, "command-lockscreen": "xflock4", "command-suspend": "xfce4-session-logout --suspend",
             "command-restart": SAIR % ("reiniciar", "--reboot"), "command-shutdown": SAIR % ("desligar", "--halt"),
             "confirm-session-command": False,  # quem pergunta é a central
+            "command-settings": "/usr/bin/python3 " + PASTA + "/configuracoes.py",
+            # Enter numa busca que não achou nada. De fábrica abria um terminal
+            "search-actions": 2, "search-actions/action-0/name": "Procurar na internet", "search-actions/action-0/pattern": "?",
+            "search-actions/action-0/command": "exo-open --launch WebBrowser https://www.google.com/search?q=%u", "search-actions/action-0/regex": False,
+            "search-actions/action-1/name": "Procurar no YouTube", "search-actions/action-1/pattern": "!y",
+            "search-actions/action-1/command": "exo-open --launch WebBrowser https://www.youtube.com/results?search_query=%u", "search-actions/action-1/regex": False,
             "favorites": programas(FIXOS_MENU, ".desktop")}),
         2: ("separator", {"expand": True, "style": U(0)}),
         3: ("clock", {"mode": U(2), "tooltip-format": "", "digital-date-format": "%d/%m/%Y", "digital-date-font": "Sans 9"}),
-        5: ("systray", {"icon-size": 18, "square-icons": True}),
-        6: ("pulseaudio", {"enable-keyboard-shortcuts": True}),
+        5: ("systray", {"icon-size": 18, "square-icons": True, "symbolic-icons": True}),  # o Wi-Fi branco como os outros, e não azul
+        6: ("pulseaudio", {"enable-keyboard-shortcuts": True, "volume-max": U(100)}),  # de fábrica passa de 100 e não bate com a central
         7: ("launcher", {"items": [CENTRAL], "disable-tooltips": True}),  # o nome tampava a central
         8: ("power-manager-plugin", {}),
         9: ("separator", {"style": U(0)}),
         20: ("docklike", {}),
     }
-    for espaco in (21, 22, 23, 24):
+    for espaco in (21, 22, 23, 24, 25):
         lista[espaco] = ("separator", {"expand": True, "style": U(0)})
-    for sim, comandos in ((True, "settings lockscreen suspend restart shutdown"),
-                          (False, "switchuser logoutuser hibernate logout menueditor profile")):
+    # Suspender fica na central: aqui a lua dele se confundia com a da Luz noturna
+    for sim, comandos in ((True, "settings lockscreen restart shutdown"),
+                          (False, "suspend switchuser logoutuser hibernate logout menueditor profile")):
         lista[1][1].update({"show-command-" + comando: sim for comando in comandos.split()})
     config = {}
     for numero, (tipo, opcoes) in lista.items():
@@ -260,6 +276,15 @@ def escolha(dados):
     tamanho = TAMANHO_ANTIGO.get(dados.get("tamanho"), dados.get("tamanho"))
     return (modo, tamanho if tamanho in TAMANHOS else 4, some_sozinha(dados, modo),
             dados.get("estilo_barra") if dados.get("estilo_barra") in ESTILOS else "flutuando")
+
+
+def avisos():
+    """Os avisos e a barrinha do volume aparecem embaixo, à esquerda: é o único canto que não cobre a central, a dock nem os
+    botões da janela, em nenhuma das posições. bottom-center não serve: o xfce4-notifyd 0.9 começa a desenhar no meio, e sai torto."""
+    agora = ler("/", "xfce4-notifyd")
+    for chave, valor in (("/notify-location", "bottom-left"), ("/gauge-ignores-dnd", True)):  # a barrinha aparece também no Modo estudo
+        if chave not in agora:
+            xfconf("SetProperty", "sv", chave, variante(valor), canal="xfce4-notifyd")
 
 
 # ---------- desligar e ligar a barra ----------
@@ -328,16 +353,7 @@ def trocar(nucleo, quer, de_fabrica=False):
     dados = nucleo.ler_ajustes()
     modo, tamanho, esconder, estilo = escolha(quer)
     primeira = de_fabrica and "posicao" not in dados  # primeira montagem: a barra que existia sai inteira
-    lado = MODOS[modo][2]
-    if lado:
-        css = CSS_DOCK % ("8px 10px" if lado in ("cima", "baixo") else "10px 8px", MARGEM[lado])
-        if estilo == "flutuando":
-            css += CSS_FLUTUANDO.replace("PASTA", PASTA)
-        elif estilo == "transparente":
-            css += CSS_TRANSPARENTE
-    else:
-        css = CSS_WINDOWS
-    nucleo.gravar(PASTA + "/dock.css", CSS + css)
+    nucleo.gravar(PASTA + "/dock.css", folha(modo, estilo))
     tela = nucleo.tamanho_da_tela()
     nucleo.aplicar_cor(dados["cor"], dados.get("claro", False), primeira, *tela)
 
@@ -359,6 +375,8 @@ def trocar(nucleo, quer, de_fabrica=False):
             config[chave] = valor
     config.update(itens_do_modo(modo))
     config.update({"/configver": 2, "/panels": ordem, "/panels/dark-mode": True})
+    with contextlib.suppress(GLib.Error):
+        avisos()
 
     for sinal in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):  # fechar o terminal agora deixaria a barra pela metade
         signal.signal(sinal, lambda *_: None)
@@ -381,179 +399,6 @@ def trocar(nucleo, quer, de_fabrica=False):
     finally:
         ligou = ligar(ambiente)
     return ligou
-
-
-# ---------- página da central ----------
-def desenho(modo):
-    """Telinha com a barra e a dock no lugar em que elas vão ficar."""
-    _, barra, dock = MODOS[modo]
-    partes = ['<rect x="1" y="1" width="70" height="42" rx="5" fill="#ffffff" fill-opacity=".14" stroke="#ffffff" stroke-width="1.6"/>']
-
-    def risco(x, y, largura, altura):
-        partes.append('<rect x="%g" y="%g" width="%g" height="%g" rx="%g" fill="#ffffff"/>' % (x, y, largura, altura, min(largura, altura, 6) / 2))
-
-    def furos(x, y, passo_x, passo_y, quantos):
-        for n in range(quantos):
-            partes.append('<rect x="%g" y="%g" width="4" height="4" rx="1" fill="#0b172f" fill-opacity=".6"/>' % (x + n * passo_x, y + n * passo_y))
-
-    if not dock:
-        partes.append('<path d="M1.8 32H70.2V38A4.2 4.2 0 0 1 66 42.2H6A4.2 4.2 0 0 1 1.8 38Z" fill="#ffffff"/>')
-        furos(6, 35, 7, 0, 4)
-        furos(62, 35, 0, 0, 1)
-    else:
-        risco(5, 5 if barra == "cima" else 36, 62, 3)
-        if dock in ("cima", "baixo"):
-            risco(19, 6 if dock == "cima" else 30, 34, 8)
-            furos(23, 8 if dock == "cima" else 32, 7.3, 0, 4)
-        else:
-            risco(6 if dock == "esquerda" else 58, 12, 8, 26)
-            furos(8 if dock == "esquerda" else 60, 15, 0, 5.4, 4)
-    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="44" viewBox="0 0 72 44">%s</svg>' % "".join(partes)
-    fluxo = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(svg.encode()))
-    return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_stream(fluxo, None))
-
-
-def pagina(central):
-    nucleo = central.nucleo
-    fora = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-    nomes = ("posicao", "tamanho", "esconder", "barra")
-    quer = dict(zip(nomes, escolha(nucleo.ler_ajustes())))
-    estado = {"mudando": False, "de_novo": False, "calado": False, "esconder": False, "espera": 0}
-    botoes = {nome: {} for nome in nomes if nome != "tamanho"}
-
-    def texto(conteudo, classe, **opcoes):
-        rotulo = Gtk.Label(label=conteudo, xalign=0, **opcoes)
-        rotulo.get_style_context().add_class(classe)
-        return rotulo
-
-    def opcao(grupo, valor, classe, filho):
-        """Botões em que só um fica marcado."""
-        irmaos = botoes[grupo]
-        botao = Gtk.RadioButton.new_from_widget(next(iter(irmaos.values()), None))
-        botao.set_mode(False)
-        botao.get_style_context().add_class(classe)
-        botao.add(filho)
-        botao.set_active(quer[grupo] == valor)
-        botao.connect("toggled", escolheu, grupo, valor)
-        irmaos[valor] = botao
-        return botao
-
-    def escolheu(botao, grupo, valor):
-        if botao.get_active() and not estado["calado"]:
-            quer[grupo] = valor
-            estado["esconder"] = estado["esconder"] or grupo == "esconder"  # só vira escolha dela se ela tocou nisso
-            aplicar()
-
-    def mudou_tamanho(escala):
-        """Cada pontinho é um tamanho. Só aplica quando ela para de arrastar, porque a barra pisca a cada troca."""
-        if estado["calado"]:
-            return
-        if estado["espera"]:
-            GLib.source_remove(estado["espera"])
-
-        def agora():
-            estado["espera"] = 0
-            if quer["tamanho"] != int(escala.get_value()):
-                quer["tamanho"] = int(escala.get_value())
-                aplicar()
-            return False
-
-        central.segurar = True
-        estado["espera"] = GLib.timeout_add(700, lambda: (agora(), estado["mudando"] or soltar()) and False)
-
-    def aplicar():
-        if estado["mudando"]:  # clicou de novo antes de terminar: faz a última escolha em seguida
-            estado["de_novo"] = True
-            return
-        estado["mudando"] = central.segurar = True
-        nucleo.rodar([sys.executable, os.path.abspath(__file__), "--aplicar", quer["posicao"], "--tamanho", str(quer["tamanho"]),
-                      "--barra", quer["barra"]]
-                     + (["--esconder", "sim" if quer["esconder"] else "nao"] if estado["esconder"] else []), acabou)
-
-    def acabou(certo, _):
-        estado["mudando"] = False
-        if estado["de_novo"]:
-            estado["de_novo"] = False
-            aplicar()
-            return
-        estado["esconder"] = False
-        explica.set_text(EXPLICA if certo else "Não consegui mudar agora. Tente de novo daqui a pouco.")
-        sincronizar()
-        GLib.timeout_add(900, soltar)
-        for demora in (2000, 4000, 8000):  # num HD lento a dock demora a ocupar o lugar dela
-            GLib.timeout_add(demora, central.posicionar)
-
-    def soltar():
-        if not estado["mudando"]:
-            central.posicionar()
-            central._soltar()
-        return False
-
-    def sincronizar(*_):
-        """Mostra marcado o que está valendo de verdade."""
-        if estado["mudando"]:
-            return
-        estado["calado"] = True
-        quer.update(zip(nomes, escolha(nucleo.ler_ajustes())))
-        fina.set_visible(quer["posicao"] != "windows")
-        for grupo, irmaos in botoes.items():
-            irmaos[quer[grupo]].set_active(True)
-        escala.set_value(quer["tamanho"])
-        estado["calado"] = False
-
-    fora.pack_start(texto(NOME, "titulo"), False, False, 0)
-
-    lugar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    lugar.pack_start(texto("Onde ficam os programas", "nome"), False, False, 0)
-    grade = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
-    for nome, coluna, linha, largura in (("embaixo", 0, 0, 2), ("esquerda", 2, 0, 2), ("direita", 4, 0, 2),
-                                         ("barra-embaixo", 0, 1, 3), ("windows", 3, 1, 3)):
-        caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        caixa.pack_start(desenho(nome), False, False, 0)
-        rotulo = Gtk.Label(label=MODOS[nome][0])
-        rotulo.get_style_context().add_class("estado")
-        caixa.pack_start(rotulo, False, False, 0)
-        grade.attach(opcao("posicao", nome, "bloco", caixa), coluna, linha, largura, 1)
-    lugar.pack_start(grade, False, False, 0)
-    fora.pack_start(lugar, False, False, 0)
-
-    fina = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    fina.pack_start(texto("Barra do relógio", "nome"), False, False, 0)
-    fila = Gtk.Box(spacing=8, homogeneous=True)
-    for nome, rotulo in ESTILOS.items():
-        fila.pack_start(opcao("barra", nome, "energia", Gtk.Label(label=rotulo)), True, True, 0)
-    fina.pack_start(fila, False, False, 0)
-    fora.pack_start(fina, False, False, 0)
-
-    medida = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    medida.pack_start(texto("Tamanho dos ícones", "nome"), False, False, 0)
-    escala = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1, len(TAMANHOS), 1)
-    escala.set_draw_value(False)
-    escala.set_round_digits(0)
-    escala.set_value(quer["tamanho"])
-    escala.get_accessible().set_name("Tamanho dos ícones")
-    escala.get_style_context().add_class("pontinhos")
-    for passo in TAMANHOS:
-        escala.add_mark(passo, Gtk.PositionType.BOTTOM, NOMES_TAMANHO.get(passo))
-    escala.connect("value-changed", mudou_tamanho)
-    medida.pack_start(escala, False, False, 0)
-    fora.pack_start(medida, False, False, 0)
-
-    some = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    fila = Gtk.Box(spacing=8, homogeneous=True)
-    for valor, rotulo in ((False, "Sempre à vista"), (True, "Esconder sozinha")):
-        fila.pack_start(opcao("esconder", valor, "energia", Gtk.Label(label=rotulo)), True, True, 0)
-    some.pack_start(fila, False, False, 0)
-    explica = texto(EXPLICA, "dica", wrap=True, max_width_chars=40)
-    some.pack_start(explica, False, False, 0)
-    fora.pack_start(some, False, False, 0)
-
-    fora.pack_start(central._botao("Voltar", lambda *_: central.paginas.set_visible_child_name("inicio")), False, False, 0)
-    fora.connect("map", sincronizar)
-    return fora
-
-
-EXPLICA = "Sozinha, ela some quando uma janela precisa do lugar. Para voltar, encoste o mouse na beirada da tela."
 
 
 # ---------- linha de comando ----------

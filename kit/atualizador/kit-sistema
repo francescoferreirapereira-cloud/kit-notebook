@@ -22,6 +22,7 @@ import zipfile
 CHAVE = "/etc/kit-notebook/chave"
 BASE = "/var/lib/kit-notebook"
 FEITO = BASE + "/sistema.json"
+FIXA = "/etc/kit-notebook/abertura-fixa"  # existe: a abertura foi escolhida por quem montou o notebook e não muda pela central
 LIMITE = 8 * 1024 * 1024
 # parte: arquivo que mostra que está instalada, instalador, respostas que contam como certo
 PARTES = {
@@ -104,6 +105,8 @@ def abrir(origem, destino):
 
 def abertura(origem, imagem, dona, copia, ambiente):
     """A pessoa pediu, na central, para pôr (ou tirar) a foto e a frase de quando o notebook liga."""
+    if os.path.exists(FIXA):
+        parar("A tela de ligar deste notebook é fixa. Não mudei nada.")
     abrir(origem, copia)
     instalador = os.path.join(copia, "abertura", "instalar-abertura.sh")
     if imagem == "tirar":

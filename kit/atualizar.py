@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Atualizações do kit: confere se há versão nova, instala e volta atrás.
 
-É a página "Atualizações" da central rápida. Pela linha de comando:
+É a página "Atualizações" da central rápida e da janela de Configurações. Pela linha de comando:
   atualizar.py --conferir    pergunta na internet se há versão nova (--avisar mostra um aviso)
   atualizar.py --instalar    baixa, confere e instala a versão nova
   atualizar.py --voltar      volta para a versão de antes
@@ -17,6 +17,7 @@ Segurança:
 import ast
 import contextlib
 import datetime
+import errno
 import fcntl
 import hashlib
 import io
@@ -33,7 +34,7 @@ import urllib.request
 import zipfile
 
 NOME = "Atualizações"
-DICA = "Versão do kit"
+DICA = "Novidades"
 ENDERECO = "https://raw.githubusercontent.com/francescoferreirapereira-cloud/kit-notebook/main/publicado/"
 PASTA = os.path.expanduser("~/.local/share/kit-visual")
 VERSOES = PASTA + "/versoes"
@@ -43,9 +44,12 @@ FALHOU = VERSOES + "/ultima-falha.json"
 AO_ENTRAR = os.path.expanduser("~/.config/autostart/kit-retomar.desktop")  # também só existe durante a troca
 CONFERIDO = os.path.expanduser("~/.cache/kit-visual/conferido.json")
 REGISTRO = PASTA + "/atualizacoes.txt"
+CONTADO = VERSOES + "/ja-contei.json"  # a versão que ela já sabe que entrou
 CHAVES = ("/etc/kit-notebook/chave", os.path.join(os.path.dirname(os.path.abspath(__file__)), "chave"))
 SISTEMA = "/usr/local/sbin/kit-sistema"
 FEITO_NO_SISTEMA = "/var/lib/kit-notebook/sistema.json"
+BOTAO = os.path.expanduser("~/.config/xfce4/panel/launcher-7/br.kit.CentralRapida.desktop")  # o da central, na barra
+PRECISA_DELA = ("nova", "falta-senha", "recusada")
 # parte que precisa de senha: arquivo que mostra que ela está instalada
 PARTES = {"atualizador": SISTEMA, "desempenho": "/etc/tmpfiles.d/kit-zswap.conf",
           "tela-de-bloqueio": "/etc/lightdm/lightdm-gtk-greeter.conf.d/90-kit-visual.conf",
@@ -184,6 +188,18 @@ def situacao(guardado=None):
     return {"estado": estado, "aqui": aqui, "nova": nova, "problema": guardado.get("problema"), "quando": guardado.get("quando", 0)}
 
 
+def bolinha(estado):
+    """O aviso na tela some; o ponto no botão da central fica até ela resolver. A barra troca o desenho sozinha quando o atalho muda."""
+    try:
+        with open(BOTAO, encoding="utf-8") as arq:
+            antes = arq.read()
+        agora = re.sub(r"(?m)^(Icon=.*/central)(-nova)?\.svg$", r"\1%s.svg" % ("-nova" if estado in PRECISA_DELA else ""), antes)
+        if agora != antes:
+            gravar(BOTAO, agora)
+    except OSError:  # ela tirou o botão da barra
+        pass
+
+
 # ---------- pacote ----------
 def extrair(pacote, destino):
     """Só arquivos comuns, dentro da pasta, e nada enorme."""
@@ -251,6 +267,8 @@ def montar(numero, de):
                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
     if feito.returncode:
         anotar("montar %d falhou: %s" % (numero, feito.stdout.strip().splitlines()[-1:] or "sem mensagem"))
+    elif numero < 6:
+        time.sleep(6.5)  # a montagem da 5 não espera o Xfce gravar os ajustes no disco, que leva até 5 s
     return feito.returncode == 0
 
 
@@ -262,6 +280,8 @@ def fim_da_troca(guardar_como):
 
 def trocar(para, extra=None):
     """Troca de versão. Se não der certo, monta de novo a que estava."""
+    if shutil.disk_usage(PASTA).free < 50e6:  # acabar o espaço no meio misturaria as duas versões
+        raise OSError(errno.ENOSPC, "HD cheio")
     de = ler(INSTALADA)
     # se a luz acabar agora, na próxima entrada a versão que funcionava é montada de novo, com o programa dela
     gravar(AO_ENTRAR, "[Desktop Entry]\nType=Application\nName=Terminar atualização do kit\nNoDisplay=true\n"
@@ -415,7 +435,39 @@ def relatorio():
     return 0
 
 
-# ---------- página da central ----------
+# ---------- aviso na tela ----------
+def aviso_na_tela(titulo, texto):
+    """Clicar no aviso abre as Atualizações. Espera ele sumir e sai: nada fica na memória."""
+    import gi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+    quem, onde = "org.freedesktop.Notifications", "/org/freedesktop/Notifications"
+    barra, laco, aviso = Gio.bus_get_sync(Gio.BusType.SESSION, None), GLib.MainLoop(), {}
+
+    def chegou(_barra, _de, _onde, _quem, sinal, dados):
+        if dados.unpack()[0] == aviso.get("numero") and sinal in ("ActionInvoked", "NotificationClosed") and laco.is_running():
+            # clicar fora do botão só fecha o aviso, com o motivo 2 (fechado por ela). Para ela é o mesmo clique
+            if sinal == "ActionInvoked" or dados.unpack()[1] == 2:
+                subprocess.Popen([sys.executable, PASTA + "/configuracoes.py", NOME], start_new_session=True)
+            laco.quit()
+
+    barra.signal_subscribe(quem, quem, None, onde, None, Gio.DBusSignalFlags.NONE, chegou)
+    aviso["numero"], = barra.call_sync(quem, onde, quem, "Notify", GLib.Variant("(susssasa{sv}i)", (
+        "Atualizações", 0, "system-software-update", titulo, texto, ["default", "Ver"], {}, 60000)),
+        None, Gio.DBusCallFlags.NONE, 10000, None).unpack()
+    GLib.timeout_add_seconds(120, laco.quit)
+    laco.run()
+
+
+def contar_que_atualizou():
+    """Quem escolheu Atualizar e desligar não viu o fim: na primeira vez que entra depois, fica sabendo que deu certo."""
+    troca, numero = ler(VERSOES + "/ultima-troca.json"), instalada()
+    if troca.get("para") == numero > troca.get("de", 0) and ler(CONTADO).get("numero") != numero and not sistema_falta():
+        gravar(CONTADO, {"numero": numero})
+        aviso_na_tela("O notebook foi atualizado", "Deu tudo certo. Clique aqui para ver o que mudou.")
+
+
+# ---------- página da central e da janela de Configurações ----------
 def avisar(central, linha):
     """Mostra na linha da página inicial se há versão nova. Pergunta na internet no máximo uma vez por dia."""
     textos = {"nova": "●  Versão nova", "falta-senha": "●  Falta a senha", "recusada": "●  Veja o aviso",
@@ -423,9 +475,10 @@ def avisar(central, linha):
 
     def mostrar(*_):
         estado = situacao()["estado"]
+        bolinha(estado)
         linha.dica.set_text(textos.get(estado, DICA))
         estilo = linha.get_style_context()
-        (estilo.add_class if estado in ("nova", "falta-senha", "recusada") else estilo.remove_class)("novidade")
+        (estilo.add_class if estado in PRECISA_DELA else estilo.remove_class)("novidade")
 
     mostrar()
     if os.path.exists(NO_MEIO):
@@ -440,7 +493,8 @@ def atualizar_e_sair(central, saida):
     central.atualizar_e_sair(saida)
 
 
-def pagina(central):
+def pagina(central, voltar=None):
+    """voltar: a central é estreita e precisa de título e botão Voltar; a janela de Configurações já tem os dela."""
     import gi
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gio, GLib, Gtk
@@ -452,29 +506,40 @@ def pagina(central):
         rotulo.get_style_context().add_class(classe)
         return rotulo
 
-    fora.pack_start(frase(NOME, "titulo"), False, False, 0)
-    cartao = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    if voltar:
+        fora.pack_start(frase(NOME, "titulo"), False, False, 0)
+    cartao, textos = Gtk.Box(spacing=14), Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, valign=Gtk.Align.CENTER)
     cartao.get_style_context().add_class("controles")
     titulo, detalhe = frase("", "titulo"), frase("", "dica")
-    cartao.pack_start(titulo, False, False, 0)
-    cartao.pack_start(detalhe, False, False, 0)
+    textos.pack_start(titulo, False, False, 0)
+    textos.pack_start(detalhe, False, False, 0)
+    cartao.pack_start(textos, True, True, 0)
+    roda = Gtk.Spinner(no_show_all=True)
+    cartao.pack_end(roda, False, False, 0)
     fora.pack_start(cartao, False, False, 0)
     novidades = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     fora.pack_start(novidades, False, False, 0)
+    botoes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if voltar else Gtk.Orientation.HORIZONTAL, spacing=8 if voltar else 6)
     principal_ = central._botao("", lambda *_: agir())
-    fora.pack_start(principal_, False, False, 0)
-    volta = central._botao("Voltar para a versão de antes", lambda *_: rodar("--voltar"))
-    fora.pack_start(volta, False, False, 0)
+    volta = central._botao("", lambda *_: rodar("--voltar") if mostrado["estado"] == "perguntando" else perguntar_volta())
     ajuda = central._botao("Fazer relatório para ajuda", lambda *_: fazer_relatorio())
-    fora.pack_start(ajuda, False, False, 0)
-    sair = central._botao("Voltar", lambda *_: central.paginas.set_visible_child_name("inicio"))
-    fora.pack_start(sair, False, False, 0)
+    sair = central._botao("Voltar", lambda *_: voltar())
+    if not voltar:  # a janela é larga: o botão que importa fica no cartão, ao lado do que ele resolve
+        principal_.set_valign(Gtk.Align.CENTER)
+        cartao.pack_end(principal_, False, False, 0)
+    for peca in (principal_, volta, ajuda, sair) if voltar else (volta, ajuda):
+        botoes.pack_start(peca, False, False, 0)
+    fora.pack_start(botoes, False, False, 0)
 
     def lista(textos):
         for parte in novidades.get_children():
             parte.destroy()
         for texto in textos[:6]:
-            novidades.pack_start(frase("•  " + str(texto)[:160], "dica"), False, False, 0)
+            linha, ponto = Gtk.Box(spacing=8), Gtk.Label(label="•", valign=Gtk.Align.START)
+            ponto.get_style_context().add_class("dica")
+            linha.pack_start(ponto, False, False, 0)
+            linha.pack_start(frase(str(texto)[:160], "dica"), True, True, 0)
+            novidades.pack_start(linha, False, False, 0)
         novidades.show_all()
         novidades.set_visible(bool(textos))
 
@@ -482,6 +547,7 @@ def pagina(central):
         agora = situacao()
         nome = estado or agora["estado"]
         mostrado["estado"] = nome
+        bolinha(agora["estado"])
         aqui, nova = agora["aqui"], agora["nova"]
         qual = "Versão %s, de %s." % (aqui.get("numero", "?"), aqui.get("data", "?"))
         botao = "Procurar de novo"
@@ -518,13 +584,31 @@ def pagina(central):
         principal_.set_label(botao)
         estilo = principal_.get_style_context()
         (estilo.add_class if nome in ("nova", "falta-senha") else estilo.remove_class)("principal")
+        volta.set_label("Voltar para a versão de antes")
         volta.set_visible(bool(anterior()) and nome != "nova")
+        ajuda.set_visible(True)
+        sair.set_visible(True)
+        central.posicionar()
+
+    def perguntar_volta():
+        mostrado["estado"] = "perguntando"
+        titulo.set_text("Voltar para a versão %d?" % anterior())
+        detalhe.set_text("O que chegou nesta versão sai. As suas cores, fotos e arquivos ficam como estão.")
+        lista([])
+        principal_.set_label("Não, deixar como está")
+        volta.set_label("Sim, voltar")
+        volta.set_sensitive(False)  # quem clicou duas vezes sem querer não responde sim
+        GLib.timeout_add(800, lambda: volta.set_sensitive(True))
+        ajuda.set_visible(False)
+        sair.set_visible(False)  # dois "voltar" na mesma pergunta confundem
         central.posicionar()
 
     def livre(sim):
         ocupado["sim"] = not sim
         for peca in (principal_, volta, ajuda, sair):
             peca.set_visible(sim)
+        roda.set_property("active", not sim)
+        roda.set_visible(not sim)
         if sim:
             central._soltar()
             for demora in (1000, 3000, 6000):  # a barra demora a ocupar o lugar dela depois de uma troca
@@ -538,11 +622,17 @@ def pagina(central):
             rodar("--instalar")
         elif nome == "falta-senha":
             pedir_senha()
+        elif nome == "perguntando":
+            desenhar()
         else:
             livre(False)
             titulo.set_text("Procurando...")
-            central.nucleo.rodar([sys.executable, os.path.abspath(__file__), "--conferir", "--agora"],
-                                 lambda certo, texto: (livre(True), desenhar("sem-internet" if texto == "sem-internet" else None)))
+
+            def respondeu(certo, texto):
+                livre(True)
+                desenhar(texto if texto == "sem-internet" else None if certo else "nunca", None if certo else texto)
+
+            central.nucleo.rodar([sys.executable, os.path.abspath(__file__), "--conferir", "--agora"], respondeu)
 
     def comecar_e_sair(saida):
         depois["saida"] = saida
@@ -578,8 +668,8 @@ def pagina(central):
         livre(False)
         lista([])
         titulo.set_text("Atualizando..." if acao == "--instalar" else "Voltando...")
-        cuidado = {"--halt": "Ele desliga sozinho no fim.", "--reboot": "Ele reinicia sozinho no fim."}.get(
-            depois["saida"], "Não desligue o notebook.")
+        cuidado = {"--halt": "Ele pode pedir a sua senha. No fim, desliga sozinho.",
+                   "--reboot": "Ele pode pedir a sua senha. No fim, reinicia sozinho."}.get(depois["saida"], "Não desligue o notebook.")
         detalhe.set_text(cuidado)
         processo = Gio.Subprocess.new([sys.executable, os.path.abspath(__file__), acao],
                                       Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
@@ -592,6 +682,7 @@ def pagina(central):
                 return
             ultima["texto"] = texto
             detalhe.set_text(texto + " " + cuidado if texto.endswith("...") else texto)
+            central.posicionar()
             leitor.read_line_async(GLib.PRIORITY_DEFAULT, None, chegou)
 
         def terminou(_, resultado):
@@ -600,8 +691,13 @@ def pagina(central):
             central.velha = central.velha or certo  # ao fechar, sai da memória: a próxima abertura já é a versão nova
             if certo and sistema_falta() and depois["saida"]:
                 pedir_senha()
+            elif certo and acao == "--voltar":  # sem isto a página só ofereceria a versão nova, como se nada tivesse acontecido
+                acabou(ultima["texto"] + " Feche esta janela e abra de novo para ver.")
+                titulo.set_text("Versão de antes")
             elif certo:
-                acabou(None if sistema_falta() else ultima["texto"] + " Feche a central e abra de novo.")
+                if not sistema_falta():  # ela está vendo: não precisa do aviso da próxima vez
+                    gravar(CONTADO, {"numero": instalada()})
+                acabou(None if sistema_falta() else ultima["texto"] + " Feche esta janela e abra de novo para ver.")
             else:
                 acabou(ultima["texto"] or "Não deu certo. Está tudo como antes.")
 
@@ -628,6 +724,10 @@ def principal():
     acao = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
         if acao == "--conferir":
+            avisa = "--avisar" in sys.argv
+            if avisa:
+                with contextlib.suppress(Exception):
+                    contar_que_atualizou()
             agora = conferir("--agora" in sys.argv)
             for espera in (180, 600) if "--insistir" in sys.argv else ():  # ao ligar, o Wi-Fi às vezes demora
                 if agora["estado"] != "sem-internet":
@@ -635,11 +735,13 @@ def principal():
                 time.sleep(espera)
                 agora = conferir(True)
             print(agora["estado"])
-            if "--avisar" in sys.argv and agora["estado"] == "nova":
-                subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
-                                "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify",
-                                "Kit", "0", "system-software-update", "Versão nova do kit",
-                                "Quando for desligar, escolha Atualizar e desligar.", "[]", "{}", "12000"], stdout=subprocess.DEVNULL)
+            estado = situacao()["estado"]  # sem internet, continua valendo o que já se sabia
+            bolinha(estado)
+            with contextlib.suppress(Exception):  # sem quem mostre avisos, o ponto no botão da central continua dizendo
+                if avisa and agora["estado"] == "nova":
+                    aviso_na_tela("Tem novidade para o notebook", "Clique aqui para ver. Ou, quando for desligar, escolha Atualizar e desligar.")
+                elif avisa and estado == "falta-senha":
+                    aviso_na_tela("Falta a sua senha", "É para terminar a atualização. Clique aqui.")
             return 0
         acoes = {"--instalar": instalar, "--voltar": voltar, "--retomar": retomar, "--relatorio": relatorio}
         if acao not in acoes:
@@ -656,7 +758,8 @@ def principal():
         diz("Sem internet. Tente de novo mais tarde.")
         return 4
     except OSError as erro:
-        diz("Não deu certo: %s. Está tudo como antes." % (erro.strerror or "erro no disco"))
+        diz("O HD está cheio. Apague vídeos que não usa mais, esvazie a lixeira e tente de novo." if erro.errno == errno.ENOSPC
+            else "Não deu certo: %s. Está tudo como antes." % (erro.strerror or "erro no disco"))
         return 4
 
 

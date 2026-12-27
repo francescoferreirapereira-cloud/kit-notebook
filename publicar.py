@@ -20,10 +20,10 @@ import zipfile
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 KIT, PUBLICADO = AQUI + "/kit", AQUI + "/publicado"
-PRECISA = ("montar-visual.sh", "central-rapida.py", "posicao.py", "seguranca.py", "atualizar.py", "chave", "icones/menu.svg",
-           "atualizador/kit-sistema", "atualizador/instalar-atualizador.sh", "desempenho/instalar-desempenho.sh",
+PRECISA = ("montar-visual.sh", "migrar.sh", "central-rapida.py", "configuracoes.py", "posicao.py", "seguranca.py", "atualizar.py", "chave", "icones/menu.svg", "icones/central-nova.svg",
+           "atualizador/kit-sistema", "atualizador/instalar-atualizador.sh", "desempenho/instalar-desempenho.sh", "desempenho/62-kit-pendrive.rules",
            "tela-de-bloqueio/instalar-bloqueio.sh", "tela-de-bloqueio/tela.py", "tela-de-bloqueio/kit-tela", "tema.py", "seguranca/instalar-seguranca.sh", "seguranca/policies.json",
-           "ao-passar.py", "abertura.py", "abertura/instalar-abertura.sh", "abertura/ponto.png", "abertura/pintar.sh")
+           "ao-passar.py", "abrir-site.py", "tirar-print.py", "escritorio.py", "programa-do-windows.py", "abertura.py", "abertura/instalar-abertura.sh", "abertura/ponto.png", "abertura/pintar.sh")
 
 
 def arquivos():

@@ -47,7 +47,9 @@ X = Biblioteca(
     CopyArea=(SIM, PONTEIRO, ctypes.c_ulong, ctypes.c_ulong, PONTEIRO, SIM, SIM, ctypes.c_uint, ctypes.c_uint, SIM, SIM),
     SelectInput=(SIM, PONTEIRO, ctypes.c_ulong, ctypes.c_long), Sync=(SIM, PONTEIRO, SIM), Pending=(SIM, PONTEIRO),
     NextEvent=(SIM, PONTEIRO, PONTEIRO), LookupString=(SIM, PONTEIRO, PONTEIRO, SIM, PONTEIRO, PONTEIRO),
-    SetWindowBackgroundPixmap=(SIM, PONTEIRO, ctypes.c_ulong, ctypes.c_ulong), ClearWindow=(SIM, PONTEIRO, ctypes.c_ulong))
+    SetWindowBackgroundPixmap=(SIM, PONTEIRO, ctypes.c_ulong, ctypes.c_ulong), ClearWindow=(SIM, PONTEIRO, ctypes.c_ulong),
+    InternAtom=(ctypes.c_ulong, PONTEIRO, TEXTO, SIM), SetCloseDownMode=(SIM, PONTEIRO, SIM),
+    ChangeProperty=(SIM, PONTEIRO, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, SIM, SIM, PONTEIRO, SIM))
 
 
 def ligar_num_lock(tela):
@@ -114,6 +116,8 @@ SINAIS = Biblioteca("libgobject-2.0.so.0", "g_signal_",
 
 def ler_memoria():
     try:
+        if os.stat("/etc/shadow").st_mtime > os.stat(MEMORIA).st_mtime:
+            return {}  # alguma senha foi trocada depois: com o tamanho da velha, a nova entraria pela metade e daria erro
         with open(MEMORIA) as arq:
             dados = json.load(arq)
         return {nome: quantos for nome, quantos in dados.items() if isinstance(quantos, int)}
@@ -260,15 +264,24 @@ class Tela:
             except OSError:
                 pass  # só perde o "entrar sozinha"
         self.dizer("Entrando...")
-        self.segurar_fundo()
+        signal.alarm(20)  # se travar aqui, o sistema encerra este programa e o kit-tela abre a tela comum
+        try:
+            self.segurar_fundo()
+        except Exception:  # noqa: BLE001 (é só enfeite: a senha já foi aceita, e ela entra mesmo assim)
+            traceback.print_exc()
+        signal.alarm(0)
         if not DM.greeter_start_session_sync(self.lightdm, None, None):
             sys.exit("O LightDM não abriu a sessão.")
 
     def segurar_fundo(self):
-        """O fundo continua na tela até a área de trabalho abrir, em vez de piscar preto."""
-        self.paginas.hide()
+        """A foto dela e o "Entrando..." continuam na tela até a área de trabalho abrir, em vez de ficar tudo preto."""
+        self.paginas.set_transition_type(Gtk.StackTransitionType.NONE)
+        self.paginas.set_visible_child_name("senha")
+        for peca in self.somem:  # transparente em vez de escondida: o resto não sai do lugar
+            peca.set_opacity(0)
         janela = self.janela.get_window()
         janela.process_updates(True)
+        self.janela.get_display().sync()  # a cópia é pedida por outra conversa com o X: sem isto ele copiava antes de desenhar
         self.sem_erro = ctypes.CFUNCTYPE(SIM, PONTEIRO, PONTEIRO)(lambda *_: 0)
         X.SetErrorHandler(ctypes.cast(self.sem_erro, PONTEIRO))
         tela = X.OpenDisplay(None)
@@ -278,6 +291,10 @@ class Tela:
             X.CopyArea(tela, GdkX11.X11Window.get_xid(janela), copia, X.DefaultGC(tela, 0), 0, 0, largura, altura, 0, 0)
             X.SetWindowBackgroundPixmap(tela, raiz, copia)
             X.ClearWindow(tela, raiz)
+            # quem cuida das janelas abre antes do papel de parede e pinta tudo de preto, a não ser que a cópia esteja anotada aqui
+            numero = ctypes.c_ulong(copia)
+            X.ChangeProperty(tela, raiz, X.InternAtom(tela, b"_XROOTPMAP_ID", 0), 20, 32, 0, ctypes.byref(numero), 1)  # 20 = PIXMAP
+            X.SetCloseDownMode(tela, 1)  # a cópia continua existindo depois que este programa sai
             X.CloseDisplay(tela)
 
     # ---------- janela ----------
@@ -318,8 +335,9 @@ class Tela:
         cartao.pack_start(self.nome, False, False, 14)
         cartao.pack_start(linha, False, False, 0)
         cartao.pack_start(self.aviso, False, False, 10)
+        outra = botao("Trocar de pessoa", self.outra_pessoa, "outra")
         if len(self.pessoas) > 1:
-            cartao.pack_start(botao("Trocar de pessoa", self.outra_pessoa, "outra"), False, False, 0)
+            cartao.pack_start(outra, False, False, 0)
         self.canto.set_property("margin", 24)
         self.canto.set_halign(Gtk.Align.START)
         self.canto.set_valign(Gtk.Align.END)
@@ -337,6 +355,7 @@ class Tela:
         energia.set_margin_bottom(24)
         for peca in (cartao, self.canto, energia, self.menu):
             senha.add_overlay(peca)
+        self.somem = linha, outra, self.canto, energia, self.menu  # na hora de entrar
         self.paginas.add_named(senha, "senha")
 
         self.janela.add(tudo)

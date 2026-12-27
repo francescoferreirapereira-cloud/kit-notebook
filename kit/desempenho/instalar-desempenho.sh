@@ -10,6 +10,7 @@ PARES="kit-zswap.conf:/etc/tmpfiles.d/kit-zswap.conf:644
 90-kit-notebook.conf:/etc/sysctl.d/90-kit-notebook.conf:644
 60-kit-disco.rules:/etc/udev/rules.d/60-kit-disco.rules:644
 61-kit-energia.rules:/etc/udev/rules.d/61-kit-energia.rules:644
+62-kit-pendrive.rules:/etc/udev/rules.d/62-kit-pendrive.rules:644
 modo-cpu:/usr/local/sbin/modo-cpu:755
 segundo-plano.conf:/etc/systemd/system/apt-daily.service.d/kit.conf:644
 segundo-plano.conf:/etc/systemd/system/apt-daily-upgrade.service.d/kit.conf:644"

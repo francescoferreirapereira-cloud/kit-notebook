@@ -62,11 +62,10 @@ abre; tecla space; sleep .3; tecla Tab; fisico $SENHA; diz "foco no botão: núm
 abre; for i in 1 2 3; do fisico 11111111; sleep $((4+FOLGA)); done; fisico $SENHA; diz "três erros e depois a certa" "$(entrou)" sim
 echo "== a senha mudou de tamanho"
 echo "$PESSOA:4826159370" | chpasswd
-abre; fisico 4826159370; sleep 4; diz "a mais comprida erra uma vez" "$(entrou 1)" nao
-fisico 4826159370; diz "na segunda entra, sem Enter" "$(entrou)" sim; diz "aprendeu o tamanho novo" "$(memoria)" "{\"$PESSOA\": 10}"
+abre; fisico 4826159370; diz "a mais comprida entra de primeira, quando ela para de digitar" "$(entrou)" sim; diz "aprendeu o tamanho novo" "$(memoria)" "{\"$PESSOA\": 10}"
 abre; fisico 4826159370; diz "agora entra sozinha de novo" "$(entrou)" sim
 echo "$PESSOA:482615" | chpasswd
-abre; fisico 482615; sleep 2; diz "a mais curta espera o Enter" "$(entrou 1)" nao; tecla Return; diz "e entra" "$(entrou)" sim
+abre; fisico 482615; diz "a mais curta também" "$(entrou)" sim
 abre; fisico 482615; diz "e na próxima entra sozinha" "$(entrou)" sim
 echo "$PESSOA:Casa Verde-7ç" | chpasswd; echo '{}' > "$MEM"
 abre; setxkbmap -model abnt2 -layout br; sleep .5; tecla space; sleep .3; xdotool type --delay 40 "Casa Verde-7ç"; diz "senha com letra, espaço e cedilha" "$(entrou)" sim

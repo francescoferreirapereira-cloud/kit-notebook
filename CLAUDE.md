@@ -1,6 +1,6 @@
 # Kit do notebook: como mudar e publicar
 
-O dono não é da área técnica e fala por voz, pelo celular. Responda em português simples e curto. A pessoa que usa o notebook só aperta **Atualizações** na central.
+O dono não é da área técnica e fala por voz, pelo celular. Responda em português simples e curto. A pessoa que usa o notebook só aperta **Atualizações**, na central ou nas Configurações. O notebook já está com ela: ninguém mexe nele à mão, tudo chega por esse botão.
 
 Este repositório é público. Nunca escreva aqui nome, senha, rede, endereço nem nada de quem usa o notebook.
 
@@ -10,11 +10,16 @@ Notebook de 2012: i3-3217U (2 núcleos, 1,8 GHz, sem AVX2), Intel HD 4000, 4 GB,
 ## Regras
 - Nada pode ficar rodando à toa nem baixar coisa sozinho. A central abre sob demanda e sai da memória. A única coisa que
   pergunta na internet sozinha é o `kit-conferir.desktop`, dois minutos depois de entrar. Ele só avisa. O `ao-passar.py`
-  fica aberto, mas dormindo: só acorda quando o mouse entra na barra.
+  fica aberto, mas dormindo: só acorda quando o mouse entra na barra ou uma tecla é apertada (0,15 ms cada), e não guarda nada.
 - Script nunca usa `rm`: o que sai vai para uma pasta de removidos. Todo instalador roda de novo sem estragar e tem `--desfazer`.
 - Ajuste em `/etc` só em arquivo próprio (`.d/`), nunca editando arquivo de pacote: a atualização do Mint troca de volta.
 - Não mexer em GRUB, fstab nem BIOS. No initramfs, só o `abertura/instalar-abertura.sh`, que o dono liberou: faz o pacote
   novo ao lado, confere e troca de uma vez, e não toca no do Linux anterior. Só pacotes oficiais. Pacote novo entra na lista `falta` do `montar-visual.sh`; numa atualização ele não é instalado sozinho.
+- Arquivo novo em `kit/` entra na lista de cópia do `montar-visual.sh`, em `PRECISA` do `publicar.py`, no `--desfazer` e no `kit/LEIA-ME.txt`.
+- A tecla Windows sozinha é do `ao-passar.py`. Nunca ponha `Super_L` nos atalhos do Xfce: ele segura o teclado e Windows + seta para de funcionar.
+  Ele só ouve, nunca segura: pegar a tecla e devolver (`XAllowEvents`) deixou a seta presa repetindo num computador lento.
+  Nas teclas de janela do Xfce, só uma tecla por ação: com duas, só uma funciona.
+- Sair com erro do `montar-visual.sh --atualizar` faz o notebook voltar sozinho para a versão de antes. O fim dele confere se a barra ficou de pé.
 - A barra é religada só por `posicao.religar()`. `xfce4-panel -r`, `--quit` e `Terminate(true)` às vezes deixam a pessoa sem barra.
 - Cor e posição usam a trava `posicao.uma_por_vez()`.
 - Texto na tela: curto, sem palavra técnica.
@@ -28,12 +33,18 @@ zram junto com swap no HD, swappiness 10, `min_ttl_ms`, preload, `mitigations=of
 ## Onde fica cada coisa
 - `central-rapida.py`: janela, cores, fotos. Páginas extras são arquivos ao lado com `NOME`, `DICA` e `pagina(central)`.
 - `posicao.py`: único lugar que configura painéis. Painel 1, 3 e 4 = barra; 2 = dock.
-- `seguranca.py`, `atualizar.py`, `abertura.py`: páginas extras. `ao-passar.py`: abre a central com o mouse em cima do botão.
+- `configuracoes.py`: a janela de Configurações, com busca. Usa as funções e as páginas da central. É ela que o menu, a busca e Windows + I abrem;
+  a do Mint (`xfce4-settings-manager`) fica escondida, em Mais ajustes. Numa volta para a versão 5 ela abre a do Mint sozinha.
+- `seguranca.py`, `atualizar.py`, `abertura.py`: páginas extras. A troca da senha do PC fica em `configuracoes.py` (`trocar_senha`, que chama o `passwd`). `ao-passar.py`: abre a central com o mouse em cima do botão, e o menu na tecla Windows.
+- `abrir-site.py`: os ícones do YouTube, Word e PowerPoint vão para a aba que já está aberta. `tirar-print.py`: as teclas de print.
+  `escritorio.py`: LibreOffice sem boas-vindas, salvando como o Word e com os desenhos dos botões claros quando as janelas são escuras. `programa-do-windows.py`: explica o que fazer com um .exe.
 - `abertura/`: a foto e a frase que aparecem ao ligar. Só entra se a pessoa pedir na central, com senha. A foto e a frase
   ficam em `~/.local/share/kit-abertura`, só no notebook: nunca ponha as de ninguém aqui.
+  Se existir `/etc/kit-notebook/abertura-fixa`, quem montou o notebook já escolheu a abertura: a central não mostra a opção
+  e o `kit-sistema --abertura` recusa. Para soltar: `sudo mv /etc/kit-notebook/abertura-fixa /etc/kit-notebook/abertura-solta`.
 - `tema.py`: gera em `~/.themes/Kit-...` o tema das janelas. As cores "Programas" e "Pastas" são variantes do Mint-Y.
   Limite conhecido: programa aberto como administrador não enxerga essa pasta e aparece no visual padrão do GTK.
-- `tela-de-bloqueio/tela.py`: tela de entrada e de bloqueio. O `gtk.css` e o `lightdm-gtk-greeter.conf` são da de reserva.
+- `tela-de-bloqueio/tela.py`: tela de entrada e de bloqueio. Quando a senha é trocada ela esquece o tamanho da velha: a primeira vez é com Enter. O `gtk.css` e o `lightdm-gtk-greeter.conf` são da de reserva.
 - `desempenho/`, `tela-de-bloqueio/`, `seguranca/`, `atualizador/`: partes do sistema. Se um arquivo delas mudar, o notebook pede a senha para terminar.
 
 ## Mudança de configuração que já existe
@@ -47,7 +58,13 @@ Ele pode rodar mais de uma vez e também roda em quem pula versões. Mantenha os
 
 ## Publicar
 1. Mude em `kit/`. Não mexa no número da versão: o `publicar.py` cuida.
-2. Se mexeu na tela de senha, `testes/tela-de-senha.sh` digita nela de verdade (leia o começo do arquivo). Teste também: `sudo testes/laboratorio.sh` monta o sistema de mentira (precisa de debootstrap, uns 10 minutos na primeira vez) e `sudo testes/conferir.sh` instala, atualiza, ataca, corta a luz e volta atrás. `testes/mouse-na-central.sh` confere a central abrindo com o mouse. Se mexeu em `abertura/`, teste numa máquina virtual que liga de verdade, cortando a luz no meio e logo depois da troca. Olhe as fotos em `testes/saida/`.
+2. Teste. `sudo testes/laboratorio.sh` monta o sistema de mentira (precisa de debootstrap, uns 10 minutos na primeira vez). Depois:
+   - `testes/ensaio.sh`, sempre: sai da versão publicada, no estado do notebook, vai para a nova, volta e corta a luz no meio.
+   - `testes/conferir.sh`: instala, troca cor e posição, tenta enganar o atualizador, desfaz.
+   - `testes/tecla-windows.sh`, `testes/mouse-na-central.sh` e `testes/abrir-site.sh` (precisa do Firefox): se mexeu nessas partes.
+   - `testes/tela-de-senha.sh`: se mexeu na tela de senha. Digita nela de verdade, numa máquina virtual (leia o começo do arquivo).
+
+   Se mexeu em `abertura/`, teste numa máquina virtual que liga de verdade, cortando a luz no meio e logo depois da troca. Olhe as fotos em `testes/saida/`.
 3. Assine: `python3 publicar.py --chave CAMINHO --novidade "O que ela vai notar"`. A novidade aparece na tela dela: escreva para ela.
    A chave secreta não fica aqui. Peça ao dono; ele sabe onde guardou. Nunca a copie para o repositório.
 4. Mostre ao dono o que vai mudar e espere o ok dele antes do `git push`. O push na `main` já vale para o notebook, em até 5 minutos.
