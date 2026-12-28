@@ -71,7 +71,7 @@ FIXOS_MENU = ("firefox thunar kit-word-online kit-powerpoint-online kit-youtube-
               "libreoffice-calc org.gnome.Calculator mintinstall xfce4-screenshooter xfce-settings-manager kit-procurar").split()
 FIXOS_DOCK = "firefox thunar kit-powerpoint-online kit-word-online kit-youtube-site mintinstall kit-lixeira".split()
 
-MENU = {96: (680, 600), 110: (780, 650), 124: (860, 696)}  # tamanho das letras: largura e altura em que cabem os fixados todos
+MENU = {96: (810, 600), 110: (860, 650), 124: (940, 696)}  # tamanho das letras: largura e altura em que cabem 4 linhas de 4 fixados
 
 CSS = """/* escrito por posicao.py a cada mudança de posição: não edite aqui */
 #whiskermenu-1 button { padding: 0 12px; }

@@ -64,8 +64,8 @@ if [ "$1" -lt 8 ]; then
   if [ "${#F[@]}" -gt 0 ] && ! printf '%s\n' "${F[@]}" | grep -qx kit-procurar.desktop; then
     todos=(); for f in "${F[@]}" kit-procurar.desktop; do todos+=(-t string -s "$f"); done
     xfconf-query -c xfce4-panel -p $B/favorites -a "${todos[@]}"; fi
-  # o menu agora cresce com as letras. Quem já usa letras maiores ganha o tamanho certo, se ainda não puxou a beirada dele
-  [ "$(xfconf-query -c xsettings -p /Xft/DPI 2>/dev/null || echo 96)" -gt 96 ] 2>/dev/null && [ "$(xfconf-query -c xfce4-panel -p $B/menu-width 2>/dev/null)" = 680 ] && {
-    xfconf-query -c xfce4-panel -p $B/menu-width -r; xfconf-query -c xfce4-panel -p $B/menu-height -r; }
+  # o menu ficou mais largo, para caberem todos os fixados, e cresce com as letras. Se ela já puxou a beirada dele, fica o dela
+  largo="$(xfconf-query -c xfce4-panel -p $B/menu-width 2>/dev/null)"
+  if [ -z "$largo" ] || [ "$largo" = 680 ]; then for lado in width height; do xfconf-query -c xfce4-panel -p $B/menu-$lado -r 2>/dev/null; done; fi
 fi
 exit 0

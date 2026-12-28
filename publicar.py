@@ -94,6 +94,8 @@ def principal():
         sys.exit("Falta o ssh-keygen: instale o openssh-client.")
     if not pedido.chave or not pedido.novidade:
         args.error("preciso da --chave e de pelo menos uma --novidade")
+    if len(pedido.novidade) > 6:
+        args.error("a tela dela só mostra 6 novidades: junte ou tire alguma")
     antes = 0
     if os.path.exists(PUBLICADO + "/versao.json"):
         with open(PUBLICADO + "/versao.json", encoding="utf-8") as arq:

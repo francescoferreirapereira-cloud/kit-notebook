@@ -31,10 +31,10 @@ espera "o menu leva a palavra para a janela" 1 "$(x 'wmctrl -l' | grep -c 'Procu
 espera "o título das pastas é só o nome dela" THUNAR_WINDOW_TITLE_STYLE_FOLDER_NAME_WITHOUT_THUNAR_SUFFIX "$(x 'xfconf-query -c thunar -p /misc-window-title-style' | tail -1)"
 echo "Letras grandes, menu do tamanho certo, e Desfazer"
 letras(){ echo "$(x 'xfconf-query -c xsettings -p /Xft/DPI' | tail -1) $(painel /plugins/plugin-1/menu-width) $(painel /plugins/plugin-1/menu-height)"; }
-x "$CONF Tela >/out/conf.log 2>&1; sleep 6; xdotool mousemove 1085 241 click 1; sleep 3; true"; espera "muito grande" "124 860 696" "$(letras)"
-x 'xfce4-popup-whiskermenu; sleep 2; true'; foto "letras 1 menu"; x 'xdotool key Escape; sleep .5; xdotool key ctrl+z; sleep 3; true'; espera "Ctrl + Z volta tudo" "96 680 600" "$(letras)"
+x "$CONF Tela >/out/conf.log 2>&1; sleep 6; xdotool mousemove 1085 241 click 1; sleep 3; true"; espera "muito grande" "124 940 696" "$(letras)"
+x 'xfce4-popup-whiskermenu; sleep 2; true'; foto "letras 1 menu"; x 'xdotool key Escape; sleep .5; xdotool key ctrl+z; sleep 3; true'; espera "Ctrl + Z volta tudo" "96 810 600" "$(letras)"
 x 'xfconf-query -c xfce4-panel -p /plugins/plugin-1/menu-width -s 700; xdotool mousemove 1085 241 click 1; sleep 3; true'; espera "se ela puxou a beirada do menu, fica o tamanho dela" "124 700 600" "$(letras)"
-x 'xdotool key ctrl+z; sleep 3; xfconf-query -c xfce4-panel -p /plugins/plugin-1/menu-width -s 680; true'; fecha
+x 'xdotool key ctrl+z; sleep 3; xfconf-query -c xfce4-panel -p /plugins/plugin-1/menu-width -s 810; true'; fecha
 echo "Barra: esconder sempre, e Desfazer"
 some(){ painel /panels/panel-2/autohide-behavior; }
 x "$CONF 'Barra e dock' >>/out/conf.log 2>&1; sleep 6; xdotool mousemove 1103 521 click 1; sleep 5; true"; espera "sempre" 2 "$(some)"; foto "esconder sempre"

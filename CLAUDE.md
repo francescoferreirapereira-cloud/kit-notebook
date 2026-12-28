@@ -38,6 +38,7 @@ zram junto com swap no HD, swappiness 10, `min_ttl_ms`, preload, `mitigations=of
 - `seguranca.py`, `atualizar.py`, `abertura.py`: páginas extras. A troca da senha do PC fica em `configuracoes.py` (`trocar_senha`, que chama o `passwd`). `ao-passar.py`: abre a central com o mouse em cima do botão, e o menu na tecla Windows.
   Trocou cor, barra, foto ou letras: chama `janela.lembrar(texto, antes, volta)` e o Desfazer aparece por dez segundos (também Ctrl + Z).
   `da_foto` no `kit-visual.json`: a cor acompanha a foto de fundo (`cor_da_foto`, na central). Esconder a dock: `posicao.ESCONDER` (0 nunca, 1 se precisar, 2 sempre).
+  No menu cabem 16 fixados sem rolar (`posicao.MENU`, uma medida para cada tamanho de letra). No notebook são 13. O laboratório tem menos programas: confira com todos.
 - `procurar.py`: a janela Procurar arquivos (fixada no menu, e Windows + S). Lê os nomes ao abrir e não guarda lista. As linhas "Procurar na internet, nos meus
   arquivos e no YouTube" (`posicao.PROCURAR`) só aparecem quando nenhum programa combina com o que foi digitado. É assim no programa do menu e não dá para mudar.
 - `janelas.py`: lista, fecha e força as janelas, para a página "Fechar programa travado" (Ctrl + Alt + Del).
@@ -84,7 +85,7 @@ Ele pode rodar mais de uma vez e também roda em quem pula versões. Mantenha os
    Demoram, então rode juntos: `sudo testes/separado.sh NOME testes/ensaio.sh > ensaio.txt &` dá a cada um um computador de mentira só dele.
 
    Se mexeu em `abertura/`, teste numa máquina virtual que liga de verdade, cortando a luz no meio e logo depois da troca. Olhe as fotos em `testes/saida/`.
-3. Assine: `python3 publicar.py --chave CAMINHO --novidade "O que ela vai notar"`. A novidade aparece na tela dela: escreva para ela.
+3. Assine: `python3 publicar.py --chave CAMINHO --novidade "O que ela vai notar"`. A novidade aparece na tela dela: escreva para ela. Só cabem seis.
    A chave secreta não fica aqui. Peça ao dono; ele sabe onde guardou. Nunca a copie para o repositório.
 4. Mostre ao dono o que vai mudar e espere o ok dele antes do `git push`. O push na `main` já vale para o notebook, em até 5 minutos.
 5. Diga a ele: "peça para ela abrir a central, Atualizações, Procurar de novo".
