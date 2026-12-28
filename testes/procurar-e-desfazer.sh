@@ -19,15 +19,27 @@ usa(){ printf '%s' "$2" > "$R/out/usa.txt"; x "/usr/bin/python3 -I /out/usa.py $
 acha(){ usa procurar.py "'|'.join(os.path.basename(c) for _, c, _ in m.achar(list(m.nomes([m.CASA, m.LIXEIRA])), '$1'))"; }
 montar
 echo "Procurar arquivos"
+avisos(){ x 'wmctrl -l' | grep -c 'Não abriu'; }; aberta(){ x 'wmctrl -l' | grep -c 'Procurar arquivos'; }
 x 'mkdir -p ~/Documentos/Escola ~/Documentos/Contas ~/.local/share/Trash/files ~/.escondida; cd ~/Documentos; for a in "Contas/Boleto da água.pdf" "Escola/Trabalho de história.odt" "Copo dágua.txt" ~/.escondida/agua.txt ~/.local/share/Trash/files/"agua velha.txt"; do echo a > "$a"; done
    touch -d "2 days ago" "Contas/Boleto da água.pdf"'
 espera "sem acento, os mais novos primeiro, a lixeira no fim, e nada do que é do sistema" "Copo dágua.txt|Boleto da água.pdf|agua velha.txt" "$(acha agua)"
 espera "um pedaço do nome da pasta também vale" "Boleto da água.pdf" "$(acha 'contas boleto')"; espera "o que não existe" "" "$(acha 'nada disso')"
-x "setsid -f $KV/ligeiro.py ~/.local/share/kit-visual/procurar.py %C3%A1gua >/out/p.log 2>&1; sleep 4; true"; foto "procurar 1"; espera "a janela abre" 1 "$(x 'wmctrl -l' | grep -c 'Procurar arquivos')"
+x "setsid -f $KV/ligeiro.py ~/.local/share/kit-visual/procurar.py %C3%A1gua >/out/p.log 2>&1; sleep 4; true"; foto "procurar 1"; espera "a janela abre" 1 "$(aberta)"
 x 'xdotool key Escape; sleep 1; true'; espera "Esc fecha, e nada fica aberto" 0 "$(x 'pgrep -fc "kit-visual/[p]rocurar.py"' | tail -1)"; espera "sem erro" "" "$(grep -i 'erro\|traceback' "$R/out/p.log")"
 espera "está nos fixados do menu, uma vez" 1 "$(x 'xfconf-query -c xfce4-panel -p /plugins/plugin-1/favorites' | grep -c kit-procurar)"
 x 'xfce4-popup-whiskermenu; sleep 2; xdotool type boleto; sleep 1.5; true'; foto "procurar 2 menu"; x 'xdotool key Right; sleep .5; xdotool key Return; sleep 4; true'; foto "procurar 3"
-espera "o menu leva a palavra para a janela" 1 "$(x 'wmctrl -l' | grep -c 'Procurar arquivos')"; x 'xdotool key Escape; sleep .5; xdotool key super+s; sleep 4; true'; espera "Windows + S também abre" 1 "$(x 'wmctrl -l' | grep -c 'Procurar arquivos')"; x 'xdotool key Escape; sleep .5; true'
+espera "o menu leva a palavra para a janela" 1 "$(aberta)"; x 'xdotool key Escape; sleep .5; xdotool key super+s; sleep 4; true'; espera "Windows + S também abre" 1 "$(aberta)"; x 'xdotool key Escape; sleep .5; true'
+x 'xfce4-popup-whiskermenu; sleep 2; xdotool type trabalho; sleep 1.5; true'; foto "procurar 4 menu"; x 'xdotool key Return; sleep 4; true'; espera "trabalho, no menu: Enter mostra os arquivos dela, e não um programa" 1 "$(aberta)"; x 'xdotool key Escape; sleep .5; true'
+usou(){ printf '<bookmark href="file:///home/maria/%s" added="2026-01-0%dT10:00:00Z" modified="2026-01-0%dT10:00:00Z" visited="2026-01-0%dT10:00:00Z"><info><metadata owner="http://freedesktop.org"><mime:mime-type type="text/plain"/><bookmark:applications><bookmark:application name="x" exec="x" modified="2026-01-0%dT10:00:00Z" count="1"/></bookmark:applications></metadata></info></bookmark>' "$1" "$2" "$2" "$2" "$2"; }
+{ printf '<?xml version="1.0" encoding="UTF-8"?><xbel version="1.0" xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks" xmlns:mime="http://www.freedesktop.org/standards/shared-mime-info">'
+  usou Documentos/Copo%20d%C3%A1gua.txt 1; usou Documentos/Contas/Boleto%20da%20%C3%A1gua.pdf 2; usou Documentos/apagado.txt 3; usou .escondida/agua.txt 4; echo '</xbel>'; } > "$H/.local/share/recently-used.xbel"; chown 1097:1097 "$H/.local/share/recently-used.xbel"
+espera "sem nada escrito, os últimos que ela usou: sem os apagados nem os do sistema" "Boleto da água.pdf|Copo dágua.txt" "$(usa procurar.py "'|'.join(os.path.basename(c) for _, c, _ in m.ultimos())")"
+echo "Um programa que não abre"
+cp "$K/procurar.py" "$W/bom"; sed -i '/require_version("Gdk"/d' "$K/procurar.py"; PROC="setsid -f $KV/ligeiro.py ~/.local/share/kit-visual/procurar.py >/dev/null 2>&1; sleep 3; true"; x "$PROC"; foto "nao abriu"
+espera "aparece um aviso" 1 "$(avisos)"; x "$PROC"; espera "e um de cada vez" 1 "$(avisos)"; x 'xdotool key Return; sleep .6; true'; espera "Entendi fecha" 0 "$(avisos)"
+usa atualizar.py "m.relatorio()" >/dev/null; espera "o defeito vai no relatório" sim "$(cat "$H"/*/"Relatório do notebook.txt" | grep -q 'procurar.py:.*ImportError' && echo sim)"
+sed 's/        self.set_position(Gtk.WindowPosition.CENTER)/        raise ValueError("de \x27segredo.txt\x27")/' "$W/bom" > "$K/procurar.py"; x "$PROC"; espera "caiu ao montar a janela: também avisa" 1 "$(avisos)"
+espera "não fica nada na memória" 0 "$(pgrep -u 1097 -af 'ligeiro.py.*procurar.py' | grep -vc 'bash -c')"; espera "e não anota nome de arquivo dela" "1 0" "$(grep -c 'ValueError: de …' "$K/erros.txt") $(grep -c segredo "$K/erros.txt")"; x 'xdotool key Return; sleep .6; true'; cp "$W/bom" "$K/procurar.py"
 espera "o título das pastas é só o nome dela" THUNAR_WINDOW_TITLE_STYLE_FOLDER_NAME_WITHOUT_THUNAR_SUFFIX "$(x 'xfconf-query -c thunar -p /misc-window-title-style' | tail -1)"
 echo "Letras grandes, menu do tamanho certo, e Desfazer"
 letras(){ echo "$(x 'xfconf-query -c xsettings -p /Xft/DPI' | tail -1) $(painel /plugins/plugin-1/menu-width) $(painel /plugins/plugin-1/menu-height)"; }

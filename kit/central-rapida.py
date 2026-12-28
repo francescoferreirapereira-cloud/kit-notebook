@@ -1161,7 +1161,7 @@ def provar():
     if not Central(aplicativo).atualizar:
         print("Não abriu: atualizar")
         return 1
-    return subprocess.run([sys.executable, AO_LADO + "/configuracoes.py", "--provar"], check=False).returncode
+    return any(subprocess.run([sys.executable, "%s/%s.py" % (AO_LADO, nome), "--provar"], check=False).returncode for nome in ("configuracoes", "procurar"))
 
 
 def principal(args):

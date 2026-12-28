@@ -15,7 +15,7 @@ Nenhum apaga arquivo: o que sai vai para uma pasta de cópia. Nenhum mexe em GRU
 
 O QUE TEM
 fotos/               como tem que ficar (Wi-Fi, brilho e segurança foram simulados nas fotos)
-ligeiro.py           abre os programas do kit sem o Python traduzir tudo de novo a cada vez
+ligeiro.py           abre os programas do kit sem o Python traduzir tudo de novo a cada vez. Se um não abre, avisa e anota em erros.txt
 central-rapida.py    o painel do botão da direita da barra; só liga quando é chamado
 configuracoes.py     a janela de Configurações, com tudo num lugar só e busca (menu ou tecla Windows + I)
 posicao.py           posição, tamanho e itens da barra e da dock (é o único lugar)

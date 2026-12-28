@@ -41,6 +41,7 @@ zram junto com swap no HD, swappiness 10, `min_ttl_ms`, preload, `mitigations=of
   No menu cabem 16 fixados sem rolar (`posicao.MENU`, uma medida para cada tamanho de letra). No notebook são 13. O laboratório tem menos programas: confira com todos.
 - `procurar.py`: a janela Procurar arquivos (fixada no menu, e Windows + S). Lê os nomes ao abrir e não guarda lista. As linhas "Procurar na internet, nos meus
   arquivos e no YouTube" (`posicao.PROCURAR`) só aparecem quando nenhum programa combina com o que foi digitado. É assim no programa do menu e não dá para mudar.
+  E ele combina letras soltas ("aula" acha a Calculadora). Por isso as palavras comuns de arquivo têm uma linha própria, que vem primeiro.
 - `janelas.py`: lista, fecha e força as janelas, para a página "Fechar programa travado" (Ctrl + Alt + Del).
 - `abrir-site.py`: os ícones do YouTube, Word e PowerPoint vão para a aba que já está aberta. `tirar-print.py`: as teclas de print.
   `escritorio.py`: LibreOffice sem boas-vindas, salvando como o Word e com os desenhos dos botões claros quando as janelas são escuras. `programa-do-windows.py`: explica o que fazer com um .exe.
@@ -52,6 +53,8 @@ zram junto com swap no HD, swappiness 10, `min_ttl_ms`, preload, `mitigations=of
   Limite conhecido: programa aberto como administrador não enxerga essa pasta e aparece no visual padrão do GTK.
 - `tela-de-bloqueio/tela.py`: tela de entrada e de bloqueio. Quando a senha é trocada ela esquece o tamanho da velha: na primeira vez entra sozinha 1,5 s depois da última tecla. O `gtk.css` e o `lightdm-gtk-greeter.conf` são da de reserva.
 - `ligeiro.py`: abre os programas do kit com o Python já traduzido (guarda em `__pycache__`, ao lado deles). Comando novo do kit passa por ele.
+  Se o programa não abre, aparece um aviso e o defeito fica em `erros.txt`, que vai no relatório. Ele reconhece a hora de abrir pelos nomes
+  `do_startup`, `do_activate` e `do_command_line`: monte a janela dentro deles. Peça sempre a versão do Gtk e a do Gdk: onde também há GTK 4, só a do Gtk não basta.
   Os desenhos prontos da central ficam em `pinturas/`, na pasta do kit montado, e se refazem sozinhos.
 - `desempenho/`, `tela-de-bloqueio/`, `seguranca/`, `atualizador/`: partes do sistema. Se um arquivo delas mudar, o notebook pede a senha para terminar.
   O `kit-sistema` só atualiza parte que já está no notebook: **parte nova nunca chega por atualização**. Coisa nova do sistema vai dentro de uma

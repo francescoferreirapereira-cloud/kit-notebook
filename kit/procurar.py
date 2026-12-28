@@ -2,6 +2,7 @@
 """Acha arquivos pelo nome: nas pastas dela, nos pen drives e na lixeira. O menu abre esta janela com o que ela digitou.
 
   procurar.py [PALAVRAS]    do menu elas chegam como num endereço da internet (%C3%A1gua)
+  procurar.py --provar      monta a janela sem mostrar; o atualizador usa antes de trocar de versão
 
 Lê só os nomes, uma vez, ao abrir. Não guarda lista no HD nem fica na memória depois de fechar.
 """
@@ -19,6 +20,7 @@ import urllib.parse
 import gi
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")  # sem isto, onde também existe o GTK 4 ele pega o Gdk errado e a janela não abre
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -33,6 +35,7 @@ LIXEIRA = CASA + "/.local/share/Trash/files"
 PENDRIVES = "/media/" + GLib.get_user_name()
 NO_MAXIMO = 60000  # nomes lidos: mais que isto pesaria na memória
 MOSTRA = 40
+ULTIMOS = 12
 MESES = "jan fev mar abr mai jun jul ago set out nov dez".split()
 
 CSS = """
@@ -102,6 +105,18 @@ def achar(todos, texto):
     return sorted(itertools.islice(achados, 500), key=ordem)
 
 
+def ultimos():
+    """Os últimos arquivos que ela abriu ou baixou, para a janela não abrir vazia. Quem anota são os programas, para o Mint inteiro."""
+    achados = []
+    for item in sorted(Gtk.RecentManager.get_default().get_items(), key=lambda item: item.get_modified(), reverse=True):
+        caminho = Gio.File.new_for_uri(item.get_uri()).get_path() or ""
+        if caminho.startswith((CASA + "/", PENDRIVES + "/")) and "/." not in caminho and os.path.exists(caminho):
+            achados.append((simples(os.path.basename(caminho)), caminho, os.path.isdir(caminho)))
+            if len(achados) == ULTIMOS:
+                break
+    return achados
+
+
 def onde(caminho):
     """A pasta, do jeito que ela vê: Documentos › Escola."""
     pasta = os.path.dirname(caminho)
@@ -134,18 +149,21 @@ class Janela(Gtk.ApplicationWindow):
         super().__init__(application=app, title="Procurar arquivos")
         with contextlib.suppress(OSError, GLib.Error, AttributeError), open(AQUI + "/icones/procurar.svg", encoding="utf-8") as desenho:
             self.set_icon(nucleo.pintura(desenho.read()))  # numa volta para a versão 6 ela não existe
+        ajustes, estilo = nucleo.ler_ajustes(), Gtk.CssProvider()
+        estilo.load_from_data(nucleo.pintar(CSS, nucleo.paleta(ajustes["cor"], bool(ajustes.get("claro")))).encode())
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), estilo, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.get_style_context().add_class("procurar")
         area, letras = nucleo.area_livre(), nucleo.letras()
         self.set_default_size(min(int(680 * letras), area.width - 40), min(int(520 * letras), area.height - 80))
         self.set_position(Gtk.WindowPosition.CENTER)
         self.connect("key-press-event", self.tecla)
-        self.todos, self.lendo, self.espera = [], True, 0
+        self.todos, self.ultimos, self.lendo, self.espera = [], ultimos(), True, 0
 
         tudo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=18)
         self.campo = Gtk.SearchEntry(placeholder_text="Um pedaço do nome do arquivo")
         self.campo.get_accessible().set_name("Procurar arquivos")
         self.campo.connect("changed", lambda *_: self.daqui_a_pouco())
-        self.campo.connect("activate", lambda *_: self.abrir(self.lista.get_row_at_index(0)))
+        self.campo.connect("activate", lambda *_: self.campo.get_text().strip() and self.abrir(self.lista.get_row_at_index(0)))
         tudo.pack_start(self.campo, False, False, 0)
         self.recado = rotulo("", "dica")
         self.recado.set_ellipsize(Pango.EllipsizeMode.NONE)
@@ -158,7 +176,6 @@ class Janela(Gtk.ApplicationWindow):
         tudo.pack_start(rolo, True, True, 0)
         self.add(tudo)
         tudo.show_all()
-        threading.Thread(target=self.ler, daemon=True).start()
 
     def ler(self):
         """Fora da janela, para ela abrir na hora."""
@@ -180,12 +197,12 @@ class Janela(Gtk.ApplicationWindow):
         for linha in self.lista.get_children():
             linha.destroy()
         texto = self.campo.get_text().strip()
-        achados = achar(self.todos, texto)
+        achados = achar(self.todos, texto) if texto else self.ultimos
         for _, caminho, pasta in achados[:MOSTRA]:
             self.lista.add(self.linha(caminho, pasta))
         self.lista.show_all()
         self.recado.set_text(
-            "Escreva um pedaço do nome. Procuro nas suas pastas, nos pen drives e na lixeira." if not texto else
+            "Escreva um pedaço do nome. Procuro nas suas pastas, nos pen drives e na lixeira." + "\nEstes são os últimos que você usou:" * bool(achados) if not texto else
             "Procurando…" if self.lendo else
             "Não achei nenhum arquivo com esse nome. Tente só um pedaço dele." if not achados else
             "Os %d primeiros. Escreva mais um pedaço do nome para chegar mais perto." % MOSTRA if len(achados) > MOSTRA else
@@ -243,21 +260,16 @@ class Janela(Gtk.ApplicationWindow):
 
 
 class App(Gtk.Application):
-    def __init__(self, **opcoes):
-        super().__init__(application_id="br.kit.Procurar", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE, **opcoes)
+    def __init__(self):
+        super().__init__(application_id="br.kit.Procurar", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.janela = None
-
-    def do_startup(self):
-        Gtk.Application.do_startup(self)
-        ajustes, estilo = nucleo.ler_ajustes(), Gtk.CssProvider()
-        estilo.load_from_data(nucleo.pintar(CSS, nucleo.paleta(ajustes["cor"], bool(ajustes.get("claro")))).encode())
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), estilo, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 
     def do_command_line(self, chamada):
         pedido = urllib.parse.unquote(" ".join(chamada.get_arguments()[1:]))
         if not self.janela:
             self.janela = Janela(self)
             self.janela.connect("destroy", lambda *_: setattr(self, "janela", None))
+            threading.Thread(target=self.janela.ler, daemon=True).start()
         self.janela.campo.set_text(pedido)
         self.janela.campo.set_position(-1)
         self.janela.mostrar()
@@ -266,7 +278,20 @@ class App(Gtk.Application):
         return 0
 
 
+def provar():
+    aplicativo = App()
+    aplicativo.set_flags(Gio.ApplicationFlags.NON_UNIQUE | Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+    aplicativo.register(None)
+    janela = Janela(aplicativo)
+    janela.todos = [(simples(nome), CASA + "/" + nome, False) for nome in ("Água.pdf", "Outro.txt")]
+    janela.campo.set_text("agua")
+    janela.mostrar()
+    return 0 if len(janela.lista.get_children()) == 1 else 1
+
+
 if __name__ == "__main__":
+    if "--provar" in sys.argv:
+        sys.exit(provar())
     GLib.set_prgname("kit-procurar")  # o nome do atalho, para a dock mostrar o ícone certo
     Gdk.set_program_class("kit-procurar")
     sys.exit(App().run(sys.argv))

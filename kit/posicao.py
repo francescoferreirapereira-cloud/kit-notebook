@@ -62,10 +62,14 @@ DO_KIT = {1, 2, 3, 5, 6, 7, 8, 9, 20, 21, 22, 23, 24, 25}
 # o menu pergunta pela central, que oferece "Atualizar e desligar". Se ela não abrir, ou se for uma versão antiga
 # que não tem essa pergunta, vai pelo caminho comum
 SAIR = "sh -c 'grep -qs \"def perguntar\" " + PASTA + "/central-rapida.py && gapplication action br.kit.CentralRapida %s || xfce4-session-logout %s'"
-PROCURAR = (
+ARQUIVOS = "/usr/bin/python3 -I " + PASTA + "/ligeiro.py " + PASTA + "/procurar.py "
+PROCURAR = (  # nome, letra, comando. As três com letra o menu só mostra quando nenhum programa combina com o que ela digitou
     ("Procurar na internet", "?", "exo-open --launch WebBrowser https://www.google.com/search?q=%u"),
-    ("Procurar nos meus arquivos", "!a", "/usr/bin/python3 -I " + PASTA + "/ligeiro.py " + PASTA + "/procurar.py %u"),
+    ("Procurar nos meus arquivos", "!a", ARQUIVOS + "%u"),
     ("Procurar no YouTube", "!y", "exo-open --launch WebBrowser https://www.youtube.com/results?search_query=%u"),
+    # O menu também combina letras soltas, e "aula" achava só a Calculadora. Com estas palavras os arquivos vêm primeiro
+    ("Procurar nos meus arquivos", r"(?i)^(trabalho|curr[ií]culo|reda[cç](ão|ao|õe|oe)|carta|escola|aula|projeto|livro|recibo|agenda|f[eé]rias)s?\s*$",
+     ARQUIVOS + r'"\0"'),
 )
 FIXOS_MENU = ("firefox thunar kit-word-online kit-powerpoint-online kit-youtube-site libreoffice-writer libreoffice-impress "
               "libreoffice-calc org.gnome.Calculator mintinstall xfce4-screenshooter xfce-settings-manager kit-procurar").split()
@@ -229,7 +233,7 @@ def itens():
             "command-settings": "/usr/bin/python3 -I " + PASTA + "/ligeiro.py " + PASTA + "/configuracoes.py",
             "search-actions": len(PROCURAR),  # o que aparece quando a busca não acha programa. De fábrica abria um terminal
             **{"search-actions/action-%d/%s" % (n, chave): valor for n, (nome, letra, comando) in enumerate(PROCURAR)
-               for chave, valor in (("name", nome), ("pattern", letra), ("command", comando), ("regex", False))},
+               for chave, valor in (("name", nome), ("pattern", letra), ("command", comando), ("regex", len(letra) > 2))},
             "favorites": programas(FIXOS_MENU, ".desktop")}),
         2: ("separator", {"expand": True, "style": U(0)}),
         3: ("clock", {"mode": U(2), "tooltip-format": "", "digital-date-format": "%d/%m/%Y", "digital-date-font": "Sans 9"}),

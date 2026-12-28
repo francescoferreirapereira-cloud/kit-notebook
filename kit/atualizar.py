@@ -410,6 +410,7 @@ def relatorio():
         ("Kit", "versão %s, última conferida %s\nparte do sistema esperando senha: %s\n%s" % (
             instalada(), ler(CONFERIDO).get("versao", {}).get("numero", "nenhuma"), ", ".join(sistema_falta()) or "nenhuma",
             "\n".join(conteudo(REGISTRO).splitlines()[-10:]))),
+        ("Programas do kit que deram erro", "\n".join(conteudo(PASTA + "/erros.txt").splitlines()[-12:]) if os.path.exists(PASTA + "/erros.txt") else "nenhum"),
         ("Escolhas dela", conteudo(os.path.expanduser("~/.config/kit-visual.json"))),
         ("Sistema", "%s\n%s\nligado há %s\n%s" % (
             next((linha for linha in conteudo("/etc/os-release").splitlines() if linha.startswith("PRETTY_NAME")), ""),
