@@ -81,6 +81,8 @@ Ele pode rodar mais de uma vez e também roda em quem pula versões. Mantenha os
    - `testes/procurar-e-desfazer.sh`: busca de arquivos, Desfazer, foto em pé, cor tirada da foto, menu com letras grandes e esconder a dock.
    - `testes/tela-de-senha.sh`: se mexeu na tela de senha. Digita nela de verdade, numa máquina virtual (leia o começo do arquivo).
 
+   Demoram, então rode juntos: `sudo testes/separado.sh NOME testes/ensaio.sh > ensaio.txt &` dá a cada um um computador de mentira só dele.
+
    Se mexeu em `abertura/`, teste numa máquina virtual que liga de verdade, cortando a luz no meio e logo depois da troca. Olhe as fotos em `testes/saida/`.
 3. Assine: `python3 publicar.py --chave CAMINHO --novidade "O que ela vai notar"`. A novidade aparece na tela dela: escreva para ela.
    A chave secreta não fica aqui. Peça ao dono; ele sabe onde guardou. Nunca a copie para o repositório.

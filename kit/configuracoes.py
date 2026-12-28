@@ -1109,6 +1109,7 @@ def controle_foto(destino, titulo):
             if destino == "fundo":
                 lembrar()
             if not nucleo.trocar_foto(janela, destino, escolhida):
+                janela.esquecer()
                 return
             if destino == "fundo" and janela.quer_cor().get("da_foto"):
                 janela.pintar(lembrar=False, cor=nucleo.cor_da_foto(nucleo.foto_de_fundo()))
@@ -2231,6 +2232,10 @@ class Janela(Gtk.ApplicationWindow):
         self._avisos += 1  # o relógio do aviso anterior não vale para este
         self.aviso.set_reveal_child(False)
 
+    def esquecer(self):
+        self._volta = None
+        self.aviso.set_reveal_child(False)
+
     def mostrar_volta(self):
         """O botão Desfazer aparece quando a troca termina, e fica dez segundos."""
         if not self._volta or self._fazendo:
@@ -2242,8 +2247,7 @@ class Janela(Gtk.ApplicationWindow):
 
     def passou_a_hora(self, vez):
         if vez == self._avisos:
-            self._volta = None
-            self.aviso.set_reveal_child(False)
+            self.esquecer()
         return False
 
     def desfazer(self):
@@ -2300,6 +2304,9 @@ class App(Gtk.Application):
     def usar_paleta(self, ajustes):
         TONS.update(nucleo.paleta(ajustes["cor"], bool(ajustes.get("claro"))))
         self.estilo.load_from_data(nucleo.pintar(CSS, TONS).encode())
+        if self.janela:  # a letra apagada da busca só troca de cor quando o texto dela muda
+            for texto in ("", self.janela.campo.get_placeholder_text()):
+                self.janela.campo.set_placeholder_text(texto)
 
     def mudou_letra(self):
         self.usar_paleta(self.janela.quer_cor() if self.janela else nucleo.ler_ajustes())

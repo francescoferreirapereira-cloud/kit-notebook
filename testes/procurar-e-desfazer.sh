@@ -56,5 +56,6 @@ espera "a barra fica da cor da foto" "$(usa central-rapida.py "m.cor_da_foto(m.f
 x 'xdotool mousemove 1078 436 click 1; sleep 6; true'; espera "voltar às ondas" "" "$(usa central-rapida.py "m.foto_de_fundo()")"; x 'xdotool key ctrl+z; sleep 4; true'; foto "foto de volta"
 espera "Ctrl + Z traz a foto" "$(basename "$F")" "$(usa central-rapida.py "os.path.basename(m.foto_de_fundo())")"; fecha; espera "sem erro" "" "$(grep -i 'erro\|traceback' "$R/out/conf.log")"
 espera "na cor preta dá para ver o que está marcado" True "$(usa central-rapida.py "(lambda c: (m.claridade([int(c['destaque'][i:i + 2], 16) / 255 for i in (1, 3, 5)]) + .05) / (m.claridade([int(c['bloco'][i:i + 2], 16) / 255 for i in (1, 3, 5)]) + .05) > 1.5)(m.paleta('#000000'))")"
+espera "amarelo vira dourado, e não verde-oliva; as outras cores ficam" "0.12 #7b4fd6 #2c8a4b" "$(usa central-rapida.py "'%.2f %s %s' % (m.colorsys.rgb_to_hls(*(int(m.paleta(m.sem_oliva('#fff59d'))['destaque'][i:i + 2], 16) for i in (1, 3, 5)))[0], m.sem_oliva('#7b4fd6'), m.sem_oliva('#2c8a4b'))")"
 x 'bash ~/Downloads/kit-notebook/montar-visual.sh --desfazer' | tail -n 1; espera "desfazer o kit tira o atalho" 0 "$(ls "$H/.local/share/applications" | grep -c kit-procurar)"
 fim

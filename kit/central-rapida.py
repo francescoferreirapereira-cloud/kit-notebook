@@ -67,6 +67,12 @@ def para_hex(rgb):
     return "#%02x%02x%02x" % tuple(round(255 * max(0, min(1, c))) for c in rgb)
 
 
+def sem_oliva(cor):
+    """Amarelo escurecido vira verde-oliva, e a barra é sempre escura: puxa o amarelo para o dourado."""
+    matiz, luz, forca = colorsys.rgb_to_hls(*(int(cor[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+    return para_hex(colorsys.hls_to_rgb(0.117, luz, forca)) if 0.117 < matiz < 0.17 else cor
+
+
 def paleta(cor, claras=False):
     """Monta todos os tons a partir de uma cor, sempre com letra legível. claras: para a janela de Configurações quando
     as janelas são claras; a barra, o menu e a central são sempre escuros."""
@@ -468,7 +474,7 @@ def cor_da_foto(caminho):
     peso, matiz, forca = max(faixas)
     if peso < 0.01 * foto.get_width() * foto.get_height():
         return CORES[-1][1]
-    return para_hex(colorsys.hls_to_rgb(matiz / peso, 0.46, min(0.75, max(0.42, 1.25 * forca / peso))))
+    return sem_oliva(para_hex(colorsys.hls_to_rgb(matiz / peso, 0.46, min(0.75, max(0.42, 1.25 * forca / peso)))))
 
 
 def tamanho_da_tela():
@@ -606,7 +612,7 @@ def escolher_cor(janela):
     atual.parse(ler_ajustes()["cor"])
     caixa.set_rgba(atual)
     escolhida = caixa.get_rgba() if caixa.run() == Gtk.ResponseType.OK else None
-    nova = escolhida and para_hex((escolhida.red, escolhida.green, escolhida.blue))
+    nova = escolhida and sem_oliva(para_hex((escolhida.red, escolhida.green, escolhida.blue)))
     caixa.destroy()
     return nova
 
