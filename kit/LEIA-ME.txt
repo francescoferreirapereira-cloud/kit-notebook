@@ -26,7 +26,7 @@ atualizar.py         a página Atualizações: procura, confere a assinatura, in
 abertura.py          a página Tela de ligar: a foto e a frase de quando o notebook liga (só entra se ela pedir)
 ao-passar.py         abre a central quando o mouse para em cima do botão, e o menu com a tecla Windows
 janelas.py           as janelas abertas, para a página Fechar programa travado (Ctrl + Alt + Del)
-procurar.py          acha arquivos pelo nome, a partir do menu: lê os nomes na hora de abrir e não guarda lista nenhuma
+procurar.py          acha arquivos pelo nome, a partir do menu, e devolve os da lixeira: lê os nomes na hora de abrir e não guarda lista nenhuma
 abrir-site.py        os ícones do YouTube, Word e PowerPoint: vão para a aba que já está aberta
 tirar-print.py       as teclas de print: copia, guarda em Imagens, na pasta Prints, e avisa
 escritorio.py        LibreOffice sem telas de boas-vindas, salvando no formato do Word, Excel e PowerPoint e com botões que aparecem no escuro

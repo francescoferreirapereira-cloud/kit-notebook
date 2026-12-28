@@ -317,7 +317,8 @@ def barrinha(minimo, maximo, passo, mudar, valor=None, parar=False):
 
 
 def escolha(opcoes, atual, mudar, tipo="opcao"):
-    """Botões em que só um fica marcado. opcoes: (nome, valor). Valor que não está na lista deixa todos apagados."""
+    """Botões em que só um fica marcado. opcoes: (nome, valor). Valor que não está na lista deixa todos apagados.
+    tipo cor: bolinhas pintadas, e com o nome escrito a que tem valor None."""
     caixa = Gtk.Box(spacing=5 if tipo == "cor" else 6, valign=Gtk.Align.CENTER)
     nenhum, botoes = Gtk.RadioButton(), {}
     calado = {"sim": False}
@@ -325,7 +326,8 @@ def escolha(opcoes, atual, mudar, tipo="opcao"):
         botao = Gtk.RadioButton.new_from_widget(nenhum)
         botao.set_mode(False)
         botao.connect("toggled", lambda b, v=valor: b.get_active() and not calado["sim"] and mudar(v))
-        if tipo == "cor":
+        bolinha = tipo == "cor" and valor
+        if bolinha:
             tinta = Gtk.CssProvider()
             tinta.load_from_data(("button { background-color: %s; }" % valor[0]).encode())
             botao.get_style_context().add_provider(tinta, Gtk.STYLE_PROVIDER_PRIORITY_USER + 2)
@@ -334,7 +336,7 @@ def escolha(opcoes, atual, mudar, tipo="opcao"):
             botao.get_accessible().set_name(nome)
         else:
             botao.add(nome if isinstance(nome, Gtk.Widget) else Gtk.Label(label=nome))
-        botoes[valor] = classe(botao, tipo)
+        botoes[valor] = classe(botao, "opcao" if tipo == "cor" and not bolinha else tipo)
         caixa.pack_start(botao, False, False, 0)
 
     def mostrar(valor):
@@ -1046,10 +1048,8 @@ def controle_cor(parte):
             peca = escolha(cores, atual, lambda valor: janela.pintar(cor=valor[0], da_foto=False), "cor")
             peca.pack_start(acoes(("Outra", lambda: outra_cor(janela, peca))), False, False, 2)
             return peca
-        atual = next((valor for _, valor in cores if valor[1] == ajustes[parte]), None)
-        peca = escolha(cores, atual, lambda valor: janela.pintar(**{parte: valor[1]}), "cor")
-        peca.pack_start(acoes(("Igual à barra", lambda: (peca.mostrar(None), janela.pintar(**{parte: None})))), False, False, 2)
-        return peca
+        atual = ajustes[parte] and next((valor for _, valor in cores if valor[1] == ajustes[parte]), "outra")
+        return escolha([*cores, ("Igual à barra", None)], atual, lambda valor: janela.pintar(**{parte: valor and valor[1]}), "cor")
 
     return controle
 
@@ -2237,13 +2237,13 @@ class Janela(Gtk.ApplicationWindow):
         self.aviso.set_reveal_child(False)
 
     def mostrar_volta(self):
-        """O botão Desfazer aparece quando a troca termina, e fica dez segundos."""
+        """O botão Desfazer aparece quando a troca termina, e fica quinze segundos: em dez, quem parou para pensar perdeu."""
         if not self._volta or self._fazendo:
             return
         self._avisos += 1
         self.letreiro.set_text(self._volta[0])
         self.aviso.set_reveal_child(True)
-        GLib.timeout_add_seconds(10, self.passou_a_hora, self._avisos)
+        GLib.timeout_add_seconds(15, self.passou_a_hora, self._avisos)
 
     def passou_a_hora(self, vez):
         if vez == self._avisos:
@@ -2255,6 +2255,7 @@ class Janela(Gtk.ApplicationWindow):
             (_, antes, volta), self._volta = self._volta, None
             self.aviso.set_reveal_child(False)
             volta(antes)
+            self.set_focus_visible(False)  # com Ctrl + Z o contorno do teclado ia para a primeira cor, e pareciam duas marcadas
             self.refazer()
 
     def quer_cor(self):

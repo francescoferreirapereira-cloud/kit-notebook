@@ -12,6 +12,7 @@ import datetime
 import importlib.util
 import itertools
 import os
+import shutil
 import sys
 import threading
 import unicodedata
@@ -117,6 +118,38 @@ def ultimos():
     return achados
 
 
+def anotacao(caminho):
+    """Onde o sistema guardou de onde veio este arquivo da lixeira."""
+    return "%s/info/%s.trashinfo" % (os.path.dirname(LIXEIRA), os.path.basename(caminho))
+
+
+def veio_de(caminho):
+    """O lugar em que um arquivo da lixeira estava. "" para os outros, e para o que está dentro de uma pasta apagada."""
+    if os.path.dirname(caminho) != LIXEIRA:
+        return ""
+    try:
+        with open(anotacao(caminho), encoding="utf-8") as arq:
+            lugar = next((linha[5:].strip() for linha in arq if linha.startswith("Path=")), "")
+    except (OSError, ValueError):
+        return ""
+    return urllib.parse.unquote(lugar) if lugar.startswith("/") else ""
+
+
+def restaurar(caminho):
+    """Devolve ao lugar de antes e diz onde ficou. Se já houver outro com o mesmo nome lá, os dois ficam."""
+    destino = veio_de(caminho)
+    nome, fim = os.path.splitext(destino)
+    for n in itertools.count(2):
+        if not os.path.lexists(destino):
+            break
+        destino = "%s (%d)%s" % (nome, n, fim)
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    shutil.move(caminho, destino)
+    with contextlib.suppress(OSError):
+        os.remove(anotacao(caminho))
+    return destino
+
+
 def onde(caminho):
     """A pasta, do jeito que ela vê: Documentos › Escola."""
     pasta = os.path.dirname(caminho)
@@ -157,13 +190,15 @@ class Janela(Gtk.ApplicationWindow):
         self.set_default_size(min(int(680 * letras), area.width - 40), min(int(520 * letras), area.height - 80))
         self.set_position(Gtk.WindowPosition.CENTER)
         self.connect("key-press-event", self.tecla)
-        self.todos, self.ultimos, self.lendo, self.espera = [], ultimos(), True, 0
+        self.connect("notify::is-active", lambda *_: self.is_active() and self.ler())
+        self.todos, self.ultimos, self.lendo, self.outra, self.espera, self.aviso = None, ultimos(), False, False, 0, ""
 
         tudo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=18)
         self.campo = Gtk.SearchEntry(placeholder_text="Um pedaço do nome do arquivo")
         self.campo.get_accessible().set_name("Procurar arquivos")
         self.campo.connect("changed", lambda *_: self.daqui_a_pouco())
         self.campo.connect("activate", lambda *_: self.primeiro())
+        self.campo.connect("icon-release", lambda *_: self.campo.grab_focus_without_selecting())  # o X apagava, e o teclado ficava na lista
         tudo.pack_start(self.campo, False, False, 0)
         self.recado = rotulo("", "dica")
         self.recado.set_ellipsize(Pango.EllipsizeMode.NONE)
@@ -177,17 +212,28 @@ class Janela(Gtk.ApplicationWindow):
         self.add(tudo)
         tudo.show_all()
 
-    def ler(self):
-        """Fora da janela, para ela abrir na hora."""
-        todos = list(itertools.islice(nomes([CASA, PENDRIVES, LIXEIRA]), NO_MAXIMO))
-        GLib.idle_add(self.leu, todos)
+    def ler(self, mudou=False):
+        """Fora da janela, para ela abrir na hora. Lê de novo quando a pessoa volta para cá: pode ter salvado ou apagado algum.
+        mudou: foi aqui mesmo, então o que está sendo lido agora já não vale."""
+        self.outra = self.lendo and (self.outra or mudou)
+        if not self.lendo:
+            self.lendo = True
+            threading.Thread(target=self.listar, daemon=True).start()
+
+    def listar(self):
+        GLib.idle_add(self.leu, list(itertools.islice(nomes([CASA, PENDRIVES, LIXEIRA]), NO_MAXIMO)))
 
     def leu(self, todos):
-        self.todos, self.lendo = todos, False
-        self.mostrar()
+        antes, self.lendo = (self.todos, self.ultimos), False
+        self.todos, self.ultimos = todos, ultimos()
+        if self.outra:
+            self.ler()
+        elif antes != (self.todos, self.ultimos):  # refazer uma lista igual tiraria a linha de baixo do mouse
+            self.mostrar()
 
     def daqui_a_pouco(self):
         """Espera ela parar de digitar."""
+        self.aviso = ""
         if self.espera:
             GLib.source_remove(self.espera)
         self.espera = GLib.timeout_add(150, self.mostrar)
@@ -205,33 +251,35 @@ class Janela(Gtk.ApplicationWindow):
         for linha in self.lista.get_children():
             linha.destroy()
         texto = self.campo.get_text().strip()
-        achados = achar(self.todos, texto) if texto else self.ultimos
+        achados = achar(self.todos or [], texto) if texto else self.ultimos
         for _, caminho, pasta in achados[:MOSTRA]:
             self.lista.add(self.linha(caminho, pasta))
         self.lista.show_all()
-        self.recado.set_text(
+        self.recado.set_text(self.aviso or (
             "Escreva um pedaço do nome. Procuro nas suas pastas, nos pen drives e na lixeira." + "\nEstes são os últimos que você usou:" * bool(achados) if not texto else
-            "Procurando…" if self.lendo else
+            "Procurando…" if self.todos is None else
             "Não achei nenhum arquivo com esse nome. Tente só um pedaço dele." if not achados else
             "Os %d primeiros. Escreva mais um pedaço do nome para chegar mais perto." % MOSTRA if len(achados) > MOSTRA else
-            "Achei 1" if len(achados) == 1 else "Achei %d" % len(achados))
+            "Achei 1" if len(achados) == 1 else "Achei %d" % len(achados)))
         return False
 
     def linha(self, caminho, pasta):
         linha = Gtk.ListBoxRow()
-        linha.caminho = caminho
+        linha.caminho, era = caminho, veio_de(caminho)
         dentro = Gtk.Box(spacing=13)
         tipo = "inode/directory" if pasta else Gio.content_type_guess(caminho, None)[0]
         dentro.pack_start(Gtk.Image.new_from_gicon(Gio.content_type_get_icon(tipo), Gtk.IconSize.DND), False, False, 0)
         textos = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, spacing=1)
         textos.pack_start(rotulo(os.path.basename(caminho), "nome"), False, False, 0)
-        textos.pack_start(rotulo(" · ".join(parte for parte in (onde(caminho), quando(caminho)) if parte), "dica"), False, False, 0)
+        textos.pack_start(rotulo(" · ".join(parte for parte in (
+            onde(caminho), era and "estava em " + onde(era), quando(caminho)) if parte), "dica"), False, False, 0)
         dentro.pack_start(textos, True, True, 0)
-        if not caminho.startswith(LIXEIRA):
-            mostra = Gtk.Button(label="Ver na pasta", valign=Gtk.Align.CENTER)
-            mostra.get_style_context().add_class("acao")
-            mostra.connect("clicked", lambda _: self.na_pasta(caminho))
-            dentro.pack_end(mostra, False, False, 0)
+        nome, acao = ("Restaurar", self.trazer) if era else ("Ver na pasta", self.na_pasta)
+        if era or not caminho.startswith(LIXEIRA):
+            botao = Gtk.Button(label=nome, valign=Gtk.Align.CENTER)
+            botao.get_style_context().add_class("acao")
+            botao.connect("clicked", lambda _: self.sumiu(caminho) or acao(caminho))
+            dentro.pack_end(botao, False, False, 0)
         linha.add(dentro)
         return linha
 
@@ -241,11 +289,31 @@ class Janela(Gtk.ApplicationWindow):
         except GLib.Error:
             self.recado.set_text("Não há um programa para abrir este arquivo.")
 
+    def sumiu(self, caminho):
+        if os.path.lexists(caminho):
+            return False
+        self.recado.set_text("Este arquivo não está mais aí. Procurando de novo…")
+        self.ler(True)
+        return True
+
     def abrir(self, linha):
-        if linha and linha.caminho.startswith(LIXEIRA):  # de lá nada abre: mostra a lixeira, onde dá para restaurar
+        if not linha or self.sumiu(linha.caminho):
+            return
+        era = veio_de(linha.caminho)
+        if era:  # de lá nada abre
+            self.recado.set_text("Este está na lixeira. Clique em Restaurar, e ele volta para %s." % onde(era))
+        elif linha.caminho.startswith(LIXEIRA):
             Gio.Subprocess.new(["thunar", "trash:///"], Gio.SubprocessFlags.NONE)
-        elif linha:
+        else:
             self.lancar(Gio.File.new_for_path(linha.caminho).get_uri())
+
+    def trazer(self, caminho):
+        try:
+            self.aviso = "Pronto, voltou para %s." % onde(restaurar(caminho))
+        except OSError:
+            self.aviso = "Não consegui trazer de volta. Abra a Lixeira e tente por lá."
+        self.recado.set_text(self.aviso)
+        self.ler(True)
 
     def na_pasta(self, caminho):
         """Abre a pasta já com o arquivo marcado."""
@@ -264,6 +332,10 @@ class Janela(Gtk.ApplicationWindow):
         if evento.keyval == Gdk.KEY_Down and self.campo.has_focus() and self.lista.get_row_at_index(0):
             self.lista.get_row_at_index(0).grab_focus()
             return True
+        if not self.campo.has_focus() and not evento.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK) \
+                and (Gdk.keyval_to_unicode(evento.keyval) > 32 or evento.keyval == Gdk.KEY_BackSpace):  # voltou de um arquivo e já saiu digitando
+            self.campo.grab_focus_without_selecting()
+            self.campo.set_position(-1)
         return False
 
 
@@ -277,7 +349,7 @@ class App(Gtk.Application):
         if not self.janela:
             self.janela = Janela(self)
             self.janela.connect("destroy", lambda *_: setattr(self, "janela", None))
-            threading.Thread(target=self.janela.ler, daemon=True).start()
+            self.janela.ler()
         self.janela.campo.set_text(pedido)
         self.janela.campo.set_position(-1)
         self.janela.mostrar()

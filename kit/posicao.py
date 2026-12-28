@@ -87,6 +87,8 @@ CSS = """/* escrito por posicao.py a cada mudança de posição: não edite aqui
 .xfce-docklike-window .menu_item { border-radius: 13px; }
 .xfce-docklike-window .menu_item label { font-size: 10px; font-weight: normal; }
 #whiskermenu-window > frame, #whiskermenu-window > stack > frame { border-radius: 18px; }
+/* "Não foram encontradas aplicações" parecia dizer que o arquivo não existe: ficam só as três procuras */
+#whiskermenu-window infobar, #whiskermenu-window infobar * { opacity: 0; font-size: 1px; min-height: 0; margin: 0; padding: 0; border: none; }
 /* calendário do relógio */
 calendar { background-color: {painel}; color: {texto}; border-color: {borda}; }
 calendar.header, calendar.button { background-color: {painel}; color: {texto}; border-color: {painel}; }
@@ -114,9 +116,10 @@ CSS_FLUTUANDO = """#whiskermenu-1 button, #clock-3 button, #clock-3.button, #pul
 #launcher-7 button:hover { background-color: {bloco}; }
 """
 # transparente: a sombra é o que deixa ler as letras em cima de uma foto clara
-CSS_TRANSPARENTE = """#whiskermenu-1 label, #clock-3 label, #power-manager-plugin-8 label { text-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
-#whiskermenu-1 image, #systray-5 image, #pulseaudio-6 image, #power-manager-plugin-8 image, #launcher-7 image { -gtk-icon-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
-"""
+# três sombras, uma mais larga que a outra: com uma só, as letras brancas sumiam em cima de uma foto clara
+CSS_TRANSPARENTE = """#whiskermenu-1 label, #clock-3 label, #power-manager-plugin-8 label { text-shadow: SOMBRA; }
+#whiskermenu-1 image, #systray-5 image, #pulseaudio-6 image, #power-manager-plugin-8 image, #launcher-7 image { -gtk-icon-shadow: SOMBRA; }
+""".replace("SOMBRA", "0 0 2px rgba(0, 0, 0, .9), 0 0 5px rgba(0, 0, 0, .8), 0 0 10px rgba(0, 0, 0, .6)")
 # escondida, ela deixa este risquinho na borda da tela: é por ali que ela volta
 CSS_ESCONDIDA = """#XfcePanelWindowHidden { background-color: transparent; background-image: linear-gradient({destaque}, {destaque});
   background-size: %s; background-position: center; background-repeat: no-repeat; }
@@ -227,7 +230,8 @@ def itens():
             "launcher-show-description": False, "default-category": 0, "position-profile-alternate": True,
             "position-search-alternate": False, "position-categories-alternate": True,  # nomes das categorias à esquerda
             "position-categories-horizontal": False, "category-show-name": True, "category-icon-size": 1,
-            "recent-items-max": 12, "command-lockscreen": "xflock4", "command-suspend": "xfce4-session-logout --suspend",
+            "recent-items-max": 12, "favorites-in-recent": True,  # sem isto "Usados recentemente" fica vazio para quem só usa os fixados
+            "command-lockscreen": "xflock4", "command-suspend": "xfce4-session-logout --suspend",
             "command-restart": SAIR % ("reiniciar", "--reboot"), "command-shutdown": SAIR % ("desligar", "--halt"),
             "confirm-session-command": False,  # quem pergunta é a central
             "command-settings": "/usr/bin/python3 -I " + PASTA + "/ligeiro.py " + PASTA + "/configuracoes.py",

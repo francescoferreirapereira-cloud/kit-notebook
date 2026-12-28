@@ -243,6 +243,7 @@ wm wrap_windows bool false          # arrastar até a beirada encaixa a janela n
 por thunar /misc-status-bar-active-info uint 45 # rodapé das pastas: diz quantos estão ocultos (contava junto, e o número não batia) e sem os bytes
 por thunar /misc-file-size-binary bool false    # tamanhos em GB, como vem escrito no pen drive
 por thunar /misc-window-title-style string THUNAR_WINDOW_TITLE_STYLE_FOLDER_NAME_WITHOUT_THUNAR_SUFFIX # "Documentos", e não "Documentos - Thunar"
+por thunar /last-location-bar string ThunarLocationButtons # no alto da pasta, botões "maria", "Documentos", "Escola", e não "/home/maria/Documentos/Escola"
 # a janela de Salvar abria mais alta que a tela e escondia os botões. O GTK só usa o tamanho guardado se a posição
 # também estiver guardada. Se ela já escolheu um tamanho que cabe, fica o dela
 S=org.gtk.Settings.FileChooser
