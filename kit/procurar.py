@@ -163,7 +163,7 @@ class Janela(Gtk.ApplicationWindow):
         self.campo = Gtk.SearchEntry(placeholder_text="Um pedaço do nome do arquivo")
         self.campo.get_accessible().set_name("Procurar arquivos")
         self.campo.connect("changed", lambda *_: self.daqui_a_pouco())
-        self.campo.connect("activate", lambda *_: self.campo.get_text().strip() and self.abrir(self.lista.get_row_at_index(0)))
+        self.campo.connect("activate", lambda *_: self.primeiro())
         tudo.pack_start(self.campo, False, False, 0)
         self.recado = rotulo("", "dica")
         self.recado.set_ellipsize(Pango.EllipsizeMode.NONE)
@@ -191,6 +191,14 @@ class Janela(Gtk.ApplicationWindow):
         if self.espera:
             GLib.source_remove(self.espera)
         self.espera = GLib.timeout_add(150, self.mostrar)
+
+    def primeiro(self):
+        """Enter abre o primeiro da lista. Se ela digitou depressa, a lista ainda era a de antes."""
+        if self.espera:
+            GLib.source_remove(self.espera)
+            self.mostrar()
+        if self.campo.get_text().strip():
+            self.abrir(self.lista.get_row_at_index(0))
 
     def mostrar(self):
         self.espera = 0
