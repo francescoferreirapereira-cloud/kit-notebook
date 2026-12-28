@@ -54,4 +54,18 @@ if [ "$1" -lt 7 ]; then
   if grep -qs '^0x8086$' /sys/class/drm/card*/device/vendor && [ "$(xfconf-query -c xfwm4 -p /general/vblank_mode 2>/dev/null)" = auto ]; then
     xfconf-query -c xfwm4 -p /general/vblank_mode -s xpresent; fi
 fi
+if [ "$1" -lt 8 ]; then
+  B=/plugins/plugin-1
+  # o que o menu oferece quando não acha programa: entra "Procurar nos meus arquivos". Só se ainda era o do kit
+  [ "$(xfconf-query -c xfce4-panel -p $B/search-actions 2>/dev/null)" = 2 ] && [ "$(xfconf-query -c xfce4-panel -p $B/search-actions/action-1/name 2>/dev/null)" = "Procurar no YouTube" ] &&
+    xfconf-query -c xfce4-panel -p $B/search-actions -r -R
+  # e "Procurar arquivos" entra no fim dos fixados, sem mexer nos dela
+  mapfile -t F < <(xfconf-query -c xfce4-panel -p $B/favorites 2>/dev/null | sed 1,2d)
+  if [ "${#F[@]}" -gt 0 ] && ! printf '%s\n' "${F[@]}" | grep -qx kit-procurar.desktop; then
+    todos=(); for f in "${F[@]}" kit-procurar.desktop; do todos+=(-t string -s "$f"); done
+    xfconf-query -c xfce4-panel -p $B/favorites -a "${todos[@]}"; fi
+  # o menu agora cresce com as letras. Quem já usa letras maiores ganha o tamanho certo, se ainda não puxou a beirada dele
+  [ "$(xfconf-query -c xsettings -p /Xft/DPI 2>/dev/null || echo 96)" -gt 96 ] 2>/dev/null && [ "$(xfconf-query -c xfce4-panel -p $B/menu-width 2>/dev/null)" = 680 ] && {
+    xfconf-query -c xfce4-panel -p $B/menu-width -r; xfconf-query -c xfce4-panel -p $B/menu-height -r; }
+fi
 exit 0

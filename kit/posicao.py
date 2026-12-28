@@ -3,7 +3,7 @@
 
 É o único lugar onde os painéis do Xfce são configurados. Quem mostra as escolhas
 para ela é a página "Barra e dock" do configuracoes.py. Pela linha de comando:
-  posicao.py --aplicar MODO [--tamanho 1 a 7] [--esconder sim|nao] [--barra flutuando|transparente|cheia]
+  posicao.py --aplicar MODO [--tamanho 1 a 7] [--esconder nao|sim|sempre] [--barra flutuando|transparente|cheia]
   posicao.py --montar    (montar-visual.sh) refaz tudo de fábrica, na posição que ela tiver escolhido
   posicao.py --atualizar (montar-visual.sh --atualizar) só acrescenta o que falta, sem mexer no que ela mudou
 Modos: embaixo, esquerda, direita, barra-embaixo, windows.
@@ -51,6 +51,7 @@ LINHA_DO_X = 52  # com a janela cheia, a linha do título e dos botões de fecha
 # número de encaixe do painel na tela: SnapPosition, em panel-window.c do xfce4-panel 4.20
 BARRA = {"cima": (6, 9, 2), "baixo": (8, 10, 4)}  # esquerda, meio, direita
 DOCK = {"cima": 9, "baixo": 10, "esquerda": 8, "direita": 4}
+ESCONDER = {"nao": 0, "sim": 1, "sempre": 2}  # 1 = some só quando a janela em uso precisa do lugar. As outras janelas ela não olha
 ESTILOS = {"flutuando": "Flutuando", "transparente": "Transparente", "cheia": "Cheia"}  # só da barra fina; a do Windows é cheia
 MARGEM = {"cima": "top", "baixo": "bottom", "esquerda": "left", "direita": "right"}
 # itens: 1 menu, 2 espaço, 3 relógio, 5 bandeja, 6 som, 7 central, 8 bateria, 9 respiro do fim, 20 programas.
@@ -61,9 +62,16 @@ DO_KIT = {1, 2, 3, 5, 6, 7, 8, 9, 20, 21, 22, 23, 24, 25}
 # o menu pergunta pela central, que oferece "Atualizar e desligar". Se ela não abrir, ou se for uma versão antiga
 # que não tem essa pergunta, vai pelo caminho comum
 SAIR = "sh -c 'grep -qs \"def perguntar\" " + PASTA + "/central-rapida.py && gapplication action br.kit.CentralRapida %s || xfce4-session-logout %s'"
+PROCURAR = (
+    ("Procurar na internet", "?", "exo-open --launch WebBrowser https://www.google.com/search?q=%u"),
+    ("Procurar nos meus arquivos", "!a", "/usr/bin/python3 -I " + PASTA + "/ligeiro.py " + PASTA + "/procurar.py %u"),
+    ("Procurar no YouTube", "!y", "exo-open --launch WebBrowser https://www.youtube.com/results?search_query=%u"),
+)
 FIXOS_MENU = ("firefox thunar kit-word-online kit-powerpoint-online kit-youtube-site libreoffice-writer libreoffice-impress "
-              "libreoffice-calc org.gnome.Calculator mintinstall xfce4-screenshooter xfce-settings-manager").split()
+              "libreoffice-calc org.gnome.Calculator mintinstall xfce4-screenshooter xfce-settings-manager kit-procurar").split()
 FIXOS_DOCK = "firefox thunar kit-powerpoint-online kit-word-online kit-youtube-site mintinstall kit-lixeira".split()
+
+MENU = {96: (680, 600), 110: (780, 650), 124: (860, 696)}  # tamanho das letras: largura e altura em que cabem os fixados todos
 
 CSS = """/* escrito por posicao.py a cada mudança de posição: não edite aqui */
 #whiskermenu-1 button { padding: 0 12px; }
@@ -160,7 +168,7 @@ def painel(numero, encaixe, itens, altura, cor, comprimento=0.0, icone=18, em_pe
     return {base + chave: valor for chave, valor in {
         "position": "p=%d;x=0;y=0" % encaixe, "position-locked": True, "mode": U(int(em_pe)),
         "size": U(altura), "icon-size": U(icone), "length": comprimento or 1.0, "length-adjust": not comprimento,
-        "autohide-behavior": U(int(esconder)), "enable-struts": True,  # 1 = some só quando uma janela precisa do lugar
+        "autohide-behavior": U(int(esconder)), "enable-struts": True,  # veja ESCONDER
         "background-style": U(1), "background-rgba": cor, "plugin-ids": itens}.items()}
 
 
@@ -192,12 +200,25 @@ def programas(nomes, fim):
     return [nome + fim for nome in nomes if any(os.path.isfile("%s/%s.desktop" % (pasta, nome)) for pasta in pastas)]
 
 
+def menu_das_letras(pontos=None):
+    """O tamanho do menu para as letras de agora. Com um tamanho novo de letra, muda o menu também, a não ser que ela tenha
+    puxado a beirada dele: aí fica o dela."""
+    if pontos is None:
+        pontos = ler("/Xft", "xsettings").get("/Xft/DPI", 96)
+        return MENU[min(MENU, key=lambda tem: abs(tem - pontos))]
+    agora = tuple(ler("/plugins/plugin-1").get("/plugins/plugin-1/menu-" + lado) for lado in ("width", "height"))
+    if agora in MENU.values():
+        for lado, valor in zip(("width", "height"), MENU[pontos]):
+            xfconf("SetProperty", "sv", "/plugins/plugin-1/menu-" + lado, variante(valor))
+
+
 def itens():
     """O que mora na barra e na dock: número do item, tipo e opções."""
+    menu = menu_das_letras()
     lista = {
         1: ("whiskermenu", {  # no jeito do menu Iniciar: busca em cima, fixados em grade, pessoa e desligar embaixo
             "button-title": " Menu", "show-button-icon": True, "button-icon": PASTA + "/icones/menu.svg",
-            "menu-width": 680, "menu-height": 600, "menu-opacity": 99,  # com 100 os cantos ficam pretos
+            "menu-width": menu[0], "menu-height": menu[1], "menu-opacity": 99,  # com 100 os cantos ficam pretos
             "view-mode": 0, "launcher-icon-size": 3,
             "launcher-show-description": False, "default-category": 0, "position-profile-alternate": True,
             "position-search-alternate": False, "position-categories-alternate": True,  # nomes das categorias à esquerda
@@ -206,11 +227,9 @@ def itens():
             "command-restart": SAIR % ("reiniciar", "--reboot"), "command-shutdown": SAIR % ("desligar", "--halt"),
             "confirm-session-command": False,  # quem pergunta é a central
             "command-settings": "/usr/bin/python3 -I " + PASTA + "/ligeiro.py " + PASTA + "/configuracoes.py",
-            # Enter numa busca que não achou nada. De fábrica abria um terminal
-            "search-actions": 2, "search-actions/action-0/name": "Procurar na internet", "search-actions/action-0/pattern": "?",
-            "search-actions/action-0/command": "exo-open --launch WebBrowser https://www.google.com/search?q=%u", "search-actions/action-0/regex": False,
-            "search-actions/action-1/name": "Procurar no YouTube", "search-actions/action-1/pattern": "!y",
-            "search-actions/action-1/command": "exo-open --launch WebBrowser https://www.youtube.com/results?search_query=%u", "search-actions/action-1/regex": False,
+            "search-actions": len(PROCURAR),  # o que aparece quando a busca não acha programa. De fábrica abria um terminal
+            **{"search-actions/action-%d/%s" % (n, chave): valor for n, (nome, letra, comando) in enumerate(PROCURAR)
+               for chave, valor in (("name", nome), ("pattern", letra), ("command", comando), ("regex", False))},
             "favorites": programas(FIXOS_MENU, ".desktop")}),
         2: ("separator", {"expand": True, "style": U(0)}),
         3: ("clock", {"mode": U(2), "tooltip-format": "", "digital-date-format": "%d/%m/%Y", "digital-date-font": "Sans 9"}),
@@ -273,7 +292,7 @@ def gravar_dock(nucleo, icone, de_fabrica):
 def some_sozinha(dados, modo):
     """Enquanto ela não escolher, a dock some quando uma janela precisa do lugar (a tela é baixa: fixa, ela corta
     a janela e sobra uma faixa vazia). A barra igual à do Windows fica sempre à vista."""
-    return bool(dados.get("esconder_dock")) if dados.get("escolheu_esconder") else MODOS[modo][2] is not None
+    return min(2, int(dados.get("esconder_dock") or 0)) if dados.get("escolheu_esconder") else int(MODOS[modo][2] is not None)
 
 
 def escolha(dados):
@@ -423,7 +442,7 @@ def principal():
     acao.add_argument("--montar", action="store_true", help="refaz tudo de fábrica na posição já escolhida")
     acao.add_argument("--atualizar", action="store_true", help="só acrescenta o que falta")
     args.add_argument("--tamanho", type=int, choices=TAMANHOS)
-    args.add_argument("--esconder", choices=("sim", "nao"))
+    args.add_argument("--esconder", choices=ESCONDER)
     args.add_argument("--barra", choices=ESTILOS)
     pedido = args.parse_args()
     nucleo = carregar_nucleo()
@@ -433,7 +452,7 @@ def principal():
             if valor:
                 quer[nome] = valor
         if pedido.esconder:
-            quer.update(escolheu_esconder=True, esconder_dock=pedido.esconder == "sim")
+            quer.update(escolheu_esconder=True, esconder_dock=ESCONDER[pedido.esconder])
         return 0 if trocar(nucleo, quer, pedido.montar) else 1
 
 

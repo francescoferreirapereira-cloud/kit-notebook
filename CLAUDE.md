@@ -36,6 +36,10 @@ zram junto com swap no HD, swappiness 10, `min_ttl_ms`, preload, `mitigations=of
 - `configuracoes.py`: a janela de Configurações, com busca. Usa as funções e as páginas da central. É ela que o menu, a busca e Windows + I abrem;
   a do Mint (`xfce4-settings-manager`) fica escondida, em Mais ajustes. Numa volta para a versão 5 ela abre a do Mint sozinha.
 - `seguranca.py`, `atualizar.py`, `abertura.py`: páginas extras. A troca da senha do PC fica em `configuracoes.py` (`trocar_senha`, que chama o `passwd`). `ao-passar.py`: abre a central com o mouse em cima do botão, e o menu na tecla Windows.
+  Trocou cor, barra, foto ou letras: chama `janela.lembrar(texto, antes, volta)` e o Desfazer aparece por dez segundos (também Ctrl + Z).
+  `da_foto` no `kit-visual.json`: a cor acompanha a foto de fundo (`cor_da_foto`, na central). Esconder a dock: `posicao.ESCONDER` (0 nunca, 1 se precisar, 2 sempre).
+- `procurar.py`: a janela Procurar arquivos (fixada no menu, e Windows + S). Lê os nomes ao abrir e não guarda lista. As linhas "Procurar na internet, nos meus
+  arquivos e no YouTube" (`posicao.PROCURAR`) só aparecem quando nenhum programa combina com o que foi digitado. É assim no programa do menu e não dá para mudar.
 - `janelas.py`: lista, fecha e força as janelas, para a página "Fechar programa travado" (Ctrl + Alt + Del).
 - `abrir-site.py`: os ícones do YouTube, Word e PowerPoint vão para a aba que já está aberta. `tirar-print.py`: as teclas de print.
   `escritorio.py`: LibreOffice sem boas-vindas, salvando como o Word e com os desenhos dos botões claros quando as janelas são escuras. `programa-do-windows.py`: explica o que fazer com um .exe.
@@ -74,6 +78,7 @@ Ele pode rodar mais de uma vez e também roda em quem pula versões. Mantenha os
    - `testes/conferir.sh`: instala, troca cor e posição, tenta enganar o atualizador, desfaz.
    - `testes/tecla-windows.sh`, `testes/mouse-na-central.sh` e `testes/abrir-site.sh` (precisa do Firefox): se mexeu nessas partes.
    - `testes/paginas-novas.sh`: Fechar programa travado, volume de cada programa, Sobre este notebook e o botão direito da área de trabalho.
+   - `testes/procurar-e-desfazer.sh`: busca de arquivos, Desfazer, foto em pé, cor tirada da foto, menu com letras grandes e esconder a dock.
    - `testes/tela-de-senha.sh`: se mexeu na tela de senha. Digita nela de verdade, numa máquina virtual (leia o começo do arquivo).
 
    Se mexeu em `abertura/`, teste numa máquina virtual que liga de verdade, cortando a luz no meio e logo depois da troca. Olhe as fotos em `testes/saida/`.
